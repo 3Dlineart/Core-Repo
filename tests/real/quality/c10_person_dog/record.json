@@ -1,0 +1,58 @@
+{
+  "photo": "tests/real/scenarios/person_with_dog.jpg",
+  "tag": "c10_person_dog",
+  "seed": 20261125,
+  "resolution": [
+    688,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 30.5,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.194,
+    "labels": [
+      "person"
+    ],
+    "available": true,
+    "warnings": [
+      "1 background-shaped mask blob(s) ignored"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 60266,
+    "components": 1,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 1,
+    "remaining_outside_px": 36386,
+    "remaining_outside_ratio": 0.6038,
+    "border_px": 0,
+    "contour_coverage": 0.358,
+    "subject_coverage": 0.194,
+    "removed_components": 2,
+    "removed_px": 6376,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 6376,
+    "before_background_ratio": 0.0957,
+    "warnings": [
+      "1 background-shaped mask blob(s) ignored",
+      "only 36% of the subject outline has ink nearby"
+    ]
+  }
+}

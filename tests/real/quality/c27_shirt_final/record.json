@@ -1,0 +1,61 @@
+{
+  "photo": "tests/real/shirt.jpg",
+  "tag": "c27_shirt_final",
+  "seed": 20261125,
+  "resolution": [
+    688,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 29.1,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.5529,
+    "labels": [
+      "person"
+    ],
+    "shares": {
+      "person": 0.5537
+    },
+    "kind": "person",
+    "available": true,
+    "warnings": [
+      "subject mask aligned to the drawing (scale 1.00)"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": -0.0125,
+      "fitted": true
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 58776,
+    "components": 5,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 0,
+    "remaining_outside_px": 4,
+    "remaining_outside_ratio": 0.0001,
+    "border_px": 0,
+    "contour_coverage": 0.555,
+    "subject_coverage": 0.552,
+    "removed_components": 1,
+    "removed_px": 733,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 0,
+    "before_background_ratio": 0.0,
+    "warnings": [
+      "subject mask aligned to the drawing (scale 1.00)"
+    ]
+  }
+}

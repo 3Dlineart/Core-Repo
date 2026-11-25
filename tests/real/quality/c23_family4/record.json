@@ -1,0 +1,57 @@
+{
+  "photo": "tests/real/family4.jpg",
+  "tag": "c23_family4",
+  "seed": 20261125,
+  "resolution": [
+    688,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 30.3,
+  "people": 4,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.8269,
+    "labels": [
+      "person"
+    ],
+    "shares": {
+      "person": 0.7423
+    },
+    "kind": "person",
+    "available": true,
+    "warnings": [],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 61793,
+    "components": 35,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 0,
+    "remaining_outside_px": 73,
+    "remaining_outside_ratio": 0.0012,
+    "border_px": 0,
+    "contour_coverage": 0.937,
+    "subject_coverage": 0.826,
+    "removed_components": 5,
+    "removed_px": 181,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 0,
+    "before_background_ratio": 0.0,
+    "warnings": []
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "photo": "tests/real/scenarios/dog_fur_grass_crop.jpg",
+  "tag": "c09_dogcrop_v7",
+  "seed": 20261125,
+  "resolution": [
+    1024,
+    720
+  ],
+  "steps": 4,
+  "seconds": 28.7,
+  "people": 0,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.3588,
+    "labels": [
+      "animal",
+      "person"
+    ],
+    "available": true,
+    "warnings": [],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 82097,
+    "components": 7,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 0,
+    "remaining_outside_px": 20189,
+    "remaining_outside_ratio": 0.2459,
+    "border_px": 0,
+    "contour_coverage": 0.663,
+    "subject_coverage": 0.359,
+    "removed_components": 1,
+    "removed_px": 389,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 389,
+    "before_background_ratio": 0.0047,
+    "warnings": []
+  }
+}

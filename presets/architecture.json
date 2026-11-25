@@ -1,0 +1,24 @@
+{
+  "name": "Architecture",
+  "description": "Straight lines and structural detail for buildings.",
+  "params": {
+    "detail": 80,
+    "contrast": 50,
+    "smoothness": 42,
+    "edge_sensitivity": 52,
+    "num_details": 72,
+    "connect_optimization": 88,
+    "simplification": 26,
+    "preview_quality": 82
+  },
+  "adjust": {
+    "brightness": 2,
+    "contrast": 6,
+    "grayscale": true,
+    "remove_background": false,
+    "rotation": 0,
+    "flip_h": false,
+    "flip_v": false,
+    "crop": null
+  }
+}

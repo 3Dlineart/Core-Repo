@@ -1,0 +1,64 @@
+{
+  "photo": "tests/real/scenarios/dog_fur_closeup.jpg",
+  "tag": "c13_dogclose_v9",
+  "seed": 20261125,
+  "resolution": [
+    1024,
+    688
+  ],
+  "steps": 4,
+  "seconds": 29.1,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.4469,
+    "labels": [
+      "animal",
+      "person"
+    ],
+    "shares": {
+      "person": 0.2342,
+      "animal": 0.212
+    },
+    "kind": "animal",
+    "available": true,
+    "warnings": [
+      "subject mask aligned to the drawing (scale 1.00)"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.025,
+      "dy": 0.0,
+      "fitted": true
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 41218,
+    "components": 4,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 0,
+    "remaining_outside_px": 119,
+    "remaining_outside_ratio": 0.0029,
+    "border_px": 0,
+    "contour_coverage": 0.525,
+    "subject_coverage": 0.446,
+    "removed_components": 0,
+    "removed_px": 0,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 0,
+    "before_background_ratio": 0.0,
+    "warnings": [
+      "subject mask aligned to the drawing (scale 1.00)",
+      "only 52% of the subject outline has ink nearby"
+    ]
+  }
+}

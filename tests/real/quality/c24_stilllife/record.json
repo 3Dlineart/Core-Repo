@@ -1,0 +1,57 @@
+{
+  "photo": "tests/real/scenarios/still_life_objects.jpg",
+  "tag": "c24_stilllife",
+  "seed": 20261125,
+  "resolution": [
+    736,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 30.5,
+  "people": 0,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "grabcut",
+    "coverage": 0.4828,
+    "labels": [],
+    "shares": {},
+    "kind": "auto",
+    "available": true,
+    "warnings": [
+      "semantic mask empty; used low-confidence foreground"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 86363,
+    "components": 7,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 1,
+    "remaining_outside_px": 11620,
+    "remaining_outside_ratio": 0.1345,
+    "border_px": 0,
+    "contour_coverage": 0.753,
+    "subject_coverage": 0.483,
+    "removed_components": 1,
+    "removed_px": 16,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 16,
+    "before_background_ratio": 0.0002,
+    "warnings": [
+      "semantic mask empty; used low-confidence foreground"
+    ]
+  }
+}

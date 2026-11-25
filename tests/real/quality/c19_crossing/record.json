@@ -1,0 +1,61 @@
+{
+  "photo": "tests/real/scenarios/people_crossing_street.jpg",
+  "tag": "c19_crossing",
+  "seed": 20261125,
+  "resolution": [
+    1024,
+    768
+  ],
+  "steps": 4,
+  "seconds": 29.9,
+  "people": 0,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.0294,
+    "labels": [
+      "person"
+    ],
+    "shares": {
+      "person": 0.0295
+    },
+    "kind": "person",
+    "available": true,
+    "warnings": [],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 50999,
+    "components": 7,
+    "background_px": 50999,
+    "background_ratio": 1.0,
+    "stray_components": 6,
+    "partial_components": 0,
+    "remaining_outside_px": 47725,
+    "remaining_outside_ratio": 0.9358,
+    "border_px": 0,
+    "contour_coverage": 0.152,
+    "subject_coverage": 0.029,
+    "removed_components": 0,
+    "removed_px": 0,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 50999,
+    "before_background_ratio": 1.0,
+    "warnings": [
+      "50999 px of ink lie outside the subject",
+      "6 floating ink component(s) outside the subject",
+      "only 15% of the subject outline has ink nearby"
+    ]
+  }
+}

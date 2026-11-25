@@ -1,0 +1,63 @@
+{
+  "photo": "tests/real/scenarios/street_vendor.jpg",
+  "tag": "c18_vendor",
+  "seed": 20261125,
+  "resolution": [
+    768,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 29.8,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.362,
+    "labels": [
+      "person"
+    ],
+    "shares": {
+      "person": 0.3689
+    },
+    "kind": "person",
+    "available": true,
+    "warnings": [
+      "1 background-shaped mask blob(s) ignored",
+      "subject mask aligned to the drawing (scale 1.00)"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0125,
+      "dy": 0.0,
+      "fitted": true
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 71764,
+    "components": 27,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 1,
+    "remaining_outside_px": 29676,
+    "remaining_outside_ratio": 0.4135,
+    "border_px": 0,
+    "contour_coverage": 0.915,
+    "subject_coverage": 0.362,
+    "removed_components": 25,
+    "removed_px": 4749,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 4323,
+    "before_background_ratio": 0.0565,
+    "warnings": [
+      "1 background-shaped mask blob(s) ignored",
+      "subject mask aligned to the drawing (scale 1.00)"
+    ]
+  }
+}

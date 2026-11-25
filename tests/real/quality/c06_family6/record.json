@@ -1,0 +1,59 @@
+{
+  "photo": "tests/real/family6.jpg",
+  "tag": "c06_family6",
+  "seed": 20261125,
+  "resolution": [
+    1024,
+    768
+  ],
+  "steps": 4,
+  "seconds": 29.4,
+  "people": 6,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.3997,
+    "labels": [
+      "person"
+    ],
+    "available": true,
+    "warnings": [
+      "2 background-shaped mask blob(s) ignored",
+      "subject mask aligned to the drawing (scale 1.00)"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0125,
+      "dy": 0.0,
+      "fitted": true
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 53709,
+    "components": 19,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 1,
+    "remaining_outside_px": 9344,
+    "remaining_outside_ratio": 0.174,
+    "border_px": 0,
+    "contour_coverage": 0.775,
+    "subject_coverage": 0.4,
+    "removed_components": 0,
+    "removed_px": 0,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 0,
+    "before_background_ratio": 0.0,
+    "warnings": [
+      "2 background-shaped mask blob(s) ignored",
+      "subject mask aligned to the drawing (scale 1.00)"
+    ]
+  }
+}

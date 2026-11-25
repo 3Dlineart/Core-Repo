@@ -1,0 +1,57 @@
+{
+  "photo": "tests/real/shirt.jpg",
+  "tag": "c30_shirt_v12",
+  "seed": 20261125,
+  "resolution": [
+    688,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 29.3,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.5529,
+    "labels": [
+      "person"
+    ],
+    "shares": {
+      "person": 0.5537
+    },
+    "kind": "person",
+    "available": true,
+    "warnings": [],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 60650,
+    "components": 7,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 0,
+    "remaining_outside_px": 5180,
+    "remaining_outside_ratio": 0.0854,
+    "border_px": 0,
+    "contour_coverage": 0.715,
+    "subject_coverage": 0.552,
+    "removed_components": 1,
+    "removed_px": 865,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 0,
+    "before_background_ratio": 0.0,
+    "warnings": []
+  }
+}

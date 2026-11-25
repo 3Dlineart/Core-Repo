@@ -1,0 +1,20 @@
+# Local environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Generated exports and scratch files
+*.stl
+debug_*
+exports/
+
+# Local secrets
+.env
+.dev.vars
+
+# Scratch files and agent/editor artifacts
+.tmp_*
+*.tmp
+.cloud-attachments/
+.freebuff/

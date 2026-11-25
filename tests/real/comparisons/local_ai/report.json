@@ -1,0 +1,86 @@
+{
+  "model": "FLUX.2 [klein] 4B",
+  "license": "Apache-2.0",
+  "gpu": "NVIDIA GeForce RTX 5070 \u00b7 11.9 GB VRAM \u00b7 9.1 GB free",
+  "precision": "4bit",
+  "photos": [
+    {
+      "photo": "shirt.jpg",
+      "seed": 2026,
+      "generation_s": 35.18,
+      "total_s": 36.91,
+      "from_cache": false,
+      "resolution": [
+        688,
+        1024
+      ],
+      "people_detected": 1,
+      "ink_coverage": 0.0789,
+      "components_before": 4,
+      "paths": 3,
+      "points": 7129,
+      "svg_paths": 3,
+      "stl_triangles": 13576,
+      "stl_watertight": true,
+      "stl_components": 1,
+      "dimensions_mm": [
+        100.0,
+        134.99420166015625,
+        3.0
+      ],
+      "illustration": "tests\\real\\comparisons\\local_ai\\shirt_illustration.png"
+    },
+    {
+      "photo": "couple.jpg",
+      "seed": 2026,
+      "generation_s": 27.78,
+      "total_s": 31.11,
+      "from_cache": false,
+      "resolution": [
+        1024,
+        688
+      ],
+      "people_detected": 2,
+      "ink_coverage": 0.0434,
+      "components_before": 34,
+      "paths": 19,
+      "points": 13645,
+      "svg_paths": 19,
+      "stl_triangles": 38984,
+      "stl_watertight": true,
+      "stl_components": 1,
+      "dimensions_mm": [
+        100.0,
+        97.90621948242188,
+        3.0
+      ],
+      "illustration": "tests\\real\\comparisons\\local_ai\\couple_illustration.png"
+    },
+    {
+      "photo": "family6.jpg",
+      "seed": 2026,
+      "generation_s": 27.66,
+      "total_s": 34.74,
+      "from_cache": false,
+      "resolution": [
+        1024,
+        768
+      ],
+      "people_detected": 6,
+      "ink_coverage": 0.0668,
+      "components_before": 133,
+      "paths": 4,
+      "points": 27221,
+      "svg_paths": 4,
+      "stl_triangles": 71416,
+      "stl_watertight": true,
+      "stl_components": 1,
+      "dimensions_mm": [
+        100.0,
+        104.92057037353516,
+        3.0
+      ],
+      "illustration": "tests\\real\\comparisons\\local_ai\\family6_illustration.png"
+    }
+  ]
+}

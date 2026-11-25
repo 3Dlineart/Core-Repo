@@ -1,0 +1,59 @@
+{
+  "photo": "tests/real/scenarios/dog_fur_grass.jpg",
+  "tag": "c07_dog_grass",
+  "seed": 20261125,
+  "resolution": [
+    1024,
+    656
+  ],
+  "steps": 4,
+  "seconds": 29.3,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.0451,
+    "labels": [
+      "animal",
+      "person"
+    ],
+    "available": true,
+    "warnings": [
+      "subject mask aligned to the drawing (scale 1.00)"
+    ],
+    "alignment": {
+      "scale": 1.0,
+      "dx": -0.0125,
+      "dy": 0.0,
+      "fitted": true
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 43430,
+    "components": 1,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 1,
+    "remaining_outside_px": 27470,
+    "remaining_outside_ratio": 0.6325,
+    "border_px": 0,
+    "contour_coverage": 0.544,
+    "subject_coverage": 0.045,
+    "removed_components": 1,
+    "removed_px": 116,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 116,
+    "before_background_ratio": 0.0027,
+    "warnings": [
+      "subject mask aligned to the drawing (scale 1.00)",
+      "only 54% of the subject outline has ink nearby"
+    ]
+  }
+}

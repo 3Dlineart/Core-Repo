@@ -1,0 +1,22 @@
+PySide6-Essentials>=6.6
+opencv-python>=4.9
+numpy>=1.26
+scipy>=1.11
+networkx>=3.2
+shapely>=2.0
+trimesh>=4.0
+manifold3d>=3.0
+mapbox-earcut>=1.0
+pillow>=10.0
+# Windows CUDA build for NVIDIA GPUs (RTX 50 series needs cu128+).
+# start.bat also installs this before the rest of the requirements.
+torch==2.10.0+cu130
+--extra-index-url https://download.pytorch.org/whl/cu130
+diffusers>=0.43
+transformers>=4.57
+accelerate>=1.10
+safetensors>=0.5
+bitsandbytes>=0.50
+huggingface_hub>=0.34
+hf_xet>=0.1
+pytest>=8.0

@@ -1,0 +1,55 @@
+{
+  "photo": "tests/real/family6.jpg",
+  "tag": "c05_family6",
+  "seed": 20261125,
+  "resolution": [
+    1024,
+    768
+  ],
+  "steps": 4,
+  "seconds": 29.2,
+  "people": 6,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.4133,
+    "labels": [
+      "person"
+    ],
+    "available": true,
+    "warnings": [],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 53690,
+    "components": 18,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 0,
+    "remaining_outside_px": 10876,
+    "remaining_outside_ratio": 0.2026,
+    "border_px": 0,
+    "contour_coverage": 0.322,
+    "subject_coverage": 0.413,
+    "removed_components": 1,
+    "removed_px": 19,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 19,
+    "before_background_ratio": 0.0004,
+    "warnings": [
+      "only 32% of the subject outline has ink nearby"
+    ]
+  }
+}

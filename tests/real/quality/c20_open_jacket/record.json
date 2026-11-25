@@ -1,0 +1,57 @@
+{
+  "photo": "tests/real/scenarios/open_denim_jacket.jpg",
+  "tag": "c20_open_jacket",
+  "seed": 20261125,
+  "resolution": [
+    672,
+    1024
+  ],
+  "steps": 4,
+  "seconds": 31.1,
+  "people": 1,
+  "refs": [
+    "portrait-stroke-tile.png"
+  ],
+  "subject": {
+    "version": "subject-mask-v1",
+    "source": "segformer",
+    "coverage": 0.28,
+    "labels": [
+      "person"
+    ],
+    "shares": {
+      "person": 0.2761
+    },
+    "kind": "person",
+    "available": true,
+    "warnings": [],
+    "alignment": {
+      "scale": 1.0,
+      "dx": 0.0,
+      "dy": 0.0,
+      "fitted": false
+    }
+  },
+  "ink": {
+    "version": "ink-audit-v1",
+    "available": true,
+    "total_ink_px": 47793,
+    "components": 43,
+    "background_px": 0,
+    "background_ratio": 0.0,
+    "stray_components": 0,
+    "partial_components": 1,
+    "remaining_outside_px": 15558,
+    "remaining_outside_ratio": 0.3255,
+    "border_px": 0,
+    "contour_coverage": 0.893,
+    "subject_coverage": 0.28,
+    "removed_components": 79,
+    "removed_px": 4600,
+    "dangling_components": 0,
+    "dangling_px": 0,
+    "before_background_px": 4428,
+    "before_background_ratio": 0.0845,
+    "warnings": []
+  }
+}
