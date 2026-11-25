@@ -78,7 +78,25 @@ can call one in 2.0.
 
 ### Install
 
-Double-click `start.bat`. On first run it creates `.venv`, installs the CUDA build of
+Easiest: download `dist/LineForge-Setup.exe` from the repository (or build it, see
+below) and double-click it. It puts the app files next to the EXE when needed,
+installs Python, PyTorch and the packages, downloads the model with visible progress
+and starts the app. Running it again only fetches what is missing. If no Python is
+found, the official embeddable CPython 3.12 build is downloaded from python.org.
+Uninstalling means removing the install folder, `%LOCALAPPDATA%\LineForge` (environment)
+and `%APPDATA%\LineForge` (model and settings).
+
+Build the setup EXE from source:
+
+```bat
+python -m pip install -r requirements.txt
+python tools/build_installer.py
+```
+
+That produces `dist/LineForge-Setup.exe` (about 12 MB, no Python needed on the
+target machine). Build it on Windows; PyInstaller cannot cross-compile.
+
+Alternative: double-click `start.bat`. On first run it creates `.venv`, installs the CUDA build of
 PyTorch (`cu130`), then installs `requirements.txt`, and launches the app.
 
 Manual route:

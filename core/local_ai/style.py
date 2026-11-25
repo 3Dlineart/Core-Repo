@@ -17,9 +17,10 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from ..assets import resource_path
 from .prompts import PORTRAIT_TILE_NAME
 
-STYLE_DIR = Path(__file__).resolve().parents[2] / "assets" / "style_references"
+STYLE_DIR = resource_path("assets", "style_references")
 
 STYLE_FILES = (
     ("walking_family.png", "primary full-body family plate"),

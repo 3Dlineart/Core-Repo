@@ -75,6 +75,8 @@ def _excepthook(exc_type, exc_value, exc_tb) -> None:
 
 
 def main() -> int:
+    if "--probe" in sys.argv[1:]:
+        return _probe()
     log_path = _setup_logging()
     logging.getLogger("LineForge").info("Starting LineForge")
     sys.excepthook = _excepthook
@@ -117,6 +119,39 @@ def main() -> int:
 
     logging.getLogger("LineForge").info("Log file: %s", log_path)
     return app.exec()
+
+
+def _probe() -> int:
+    """Report importability and bundled assets without opening a window."""
+    import json
+    from core.assets import app_entry, resource_path
+
+    checks = {
+        "entry": str(app_entry() or ""),
+        "yunet": resource_path("assets", "models",
+                               "face_detection_yunet_2023mar.onnx").exists(),
+        "presets": resource_path("presets").exists(),
+        "style_references": resource_path("assets", "style_references").exists(),
+    }
+    try:
+        from core.presets import PresetManager, user_data_dir
+        from core.local_ai import LocalAIService
+        service = LocalAIService()
+        checks.update({
+            "presets_loaded": len(PresetManager().all()),
+            "data_dir": str(user_data_dir()),
+            "model": service.model_status().state.value,
+        })
+        ok = checks["presets_loaded"] > 0
+    except Exception as exc:  # noqa: BLE001
+        checks["error"] = f"{type(exc).__name__}: {exc}"
+        ok = False
+    if "--json" in sys.argv[1:]:
+        Path(sys.argv[sys.argv.index("--json") + 1]).write_text(
+            json.dumps(checks), encoding="utf-8")
+    else:
+        print(json.dumps(checks))
+    return 0 if ok else 1
 
 
 def _open_startup(window: MainWindow, path: str) -> None:

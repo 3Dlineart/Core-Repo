@@ -7,6 +7,7 @@ import os
 import re
 from pathlib import Path
 
+from .assets import resource_path
 from .settings import BUILTIN_PRESETS, Preset
 
 
@@ -27,7 +28,7 @@ class PresetManager:
     """Loads the bundled presets plus any presets the user has saved."""
 
     def __init__(self, bundled_dir: Path | None = None) -> None:
-        self.bundled_dir = bundled_dir or (Path(__file__).resolve().parent.parent / "presets")
+        self.bundled_dir = bundled_dir or resource_path("presets")
         self._presets: list[Preset] = [Preset(p.name, p.description, p.params.copy(),
                                               p.adjust.copy(), True)
                                        for p in BUILTIN_PRESETS]
