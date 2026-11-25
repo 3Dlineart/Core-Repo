@@ -1,0 +1,24 @@
+{
+  "name": "Logo",
+  "description": "Bold symbols: high contrast, low clutter, confident strokes.",
+  "params": {
+    "detail": 42,
+    "contrast": 68,
+    "smoothness": 72,
+    "edge_sensitivity": 34,
+    "num_details": 22,
+    "connect_optimization": 92,
+    "simplification": 62,
+    "preview_quality": 70
+  },
+  "adjust": {
+    "brightness": 0,
+    "contrast": 18,
+    "grayscale": true,
+    "remove_background": false,
+    "rotation": 0,
+    "flip_h": false,
+    "flip_v": false,
+    "crop": null
+  }
+}

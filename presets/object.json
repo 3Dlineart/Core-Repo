@@ -1,0 +1,24 @@
+{
+  "name": "Object",
+  "description": "Everyday objects with balanced contour and texture detail.",
+  "params": {
+    "detail": 62,
+    "contrast": 50,
+    "smoothness": 54,
+    "edge_sensitivity": 48,
+    "num_details": 46,
+    "connect_optimization": 72,
+    "simplification": 44,
+    "preview_quality": 72
+  },
+  "adjust": {
+    "brightness": 0,
+    "contrast": 4,
+    "grayscale": true,
+    "remove_background": false,
+    "rotation": 0,
+    "flip_h": false,
+    "flip_v": false,
+    "crop": null
+  }
+}

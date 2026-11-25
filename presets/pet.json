@@ -1,0 +1,24 @@
+{
+  "name": "Pet",
+  "description": "Fur and animal silhouettes with lively internal markings.",
+  "params": {
+    "detail": 66,
+    "contrast": 58,
+    "smoothness": 56,
+    "edge_sensitivity": 64,
+    "num_details": 58,
+    "connect_optimization": 76,
+    "simplification": 42,
+    "preview_quality": 76
+  },
+  "adjust": {
+    "brightness": 3,
+    "contrast": 8,
+    "grayscale": true,
+    "remove_background": false,
+    "rotation": 0,
+    "flip_h": false,
+    "flip_v": false,
+    "crop": null
+  }
+}

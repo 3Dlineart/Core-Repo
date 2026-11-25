@@ -1,0 +1,24 @@
+{
+  "name": "Portrait",
+  "description": "Faces: eyes, nose and mouth, gentle detail suppression.",
+  "params": {
+    "detail": 72,
+    "contrast": 56,
+    "smoothness": 62,
+    "edge_sensitivity": 58,
+    "num_details": 52,
+    "connect_optimization": 82,
+    "simplification": 34,
+    "preview_quality": 78
+  },
+  "adjust": {
+    "brightness": 4,
+    "contrast": 10,
+    "grayscale": true,
+    "remove_background": false,
+    "rotation": 0,
+    "flip_h": false,
+    "flip_v": false,
+    "crop": null
+  }
+}
