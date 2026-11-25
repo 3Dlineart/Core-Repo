@@ -23,10 +23,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from .assets import resource_path
 from .settings import LineParams
 
-MODEL_PATH = (Path(__file__).resolve().parent.parent
-              / "assets" / "models" / "face_detection_yunet_2023mar.onnx")
+MODEL_PATH = resource_path("assets", "models", "face_detection_yunet_2023mar.onnx")
 
 
 @dataclass

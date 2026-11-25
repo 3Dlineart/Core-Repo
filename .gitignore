@@ -9,6 +9,10 @@ __pycache__/
 debug_*
 exports/
 
+# Build output; dist/ is committed because it holds LineForge-Setup.exe
+build/
+*.spec
+
 # Local secrets
 .env
 .dev.vars
