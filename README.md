@@ -216,6 +216,54 @@ cut in half, so hair, beards, animal fur and the outer contour cannot be eroded 
 filter. Duplicate figures, printed patterns and folds that the model draws **attached** to
 the real contour cannot be separated safely; they are reported instead of guessed away.
 
+### Stage 2c — Quality gate, repair loop and optional vision check (`core/local_ai/quality.py`)
+
+Every drawing is measured before it can be vectorised (`check_drawing`): line weight,
+unfinished contours, floaters, background/foreground ink, garment completeness and the ink
+inside garment surfaces (`core/local_ai/ink_audit.py`).
+
+Three of these measurements follow from what the comparisons actually showed, not from
+thresholds set by eye:
+
+- **Completeness is judged on the outline, not the filled silhouette.** A portrait whose
+  shoulders simply run out of the frame is finished; the earlier area-based check called
+  it “41 % complete” and the model kept redrawing a finished drawing. The outline is
+  measured per subject, frame edges excluded, with the model's own offset subtracted, and
+  a single long hole (more than 6 % of one outline) is still an error.
+- **Line weight is measured on strokes only.** Filled masses (a hat band, a face in
+  shadow) and the 1-pixel anti-aliasing edge of a shape are not line weight; counting them
+  reported bold drawings as “paper thin”. Hair, beard and fur strokes are excluded too,
+  because the house style wants them fine.
+- **Small components are classified, not filtered.** A fragment is kept when it lies in
+  hair, face or fur, or close to another stroke (it is part of a contour); it is removed
+  only when it is isolated and outside every protection zone. Duplicated strokes (a
+  second, parallel copy with only paper between them) are measured and coached, never
+  silently deleted.
+
+Ink inside clothing is erased per stroke, not per area: a fold line, seam or texture
+stroke that starts in the middle of a garment and ends inside it is removed whole; the
+outer contour, neckline, cuff and the boundary between two garments stay, because they
+run along the garment's own edge. Measured problems are repaired
+mechanically by `refine_drawing`: whole folds and seams inside clothing are erased (the
+outer contour, necklines, cuffs and the boundary between two garments stay), stray
+fragments are removed only when they are far from every other stroke and outside hair,
+face and fur protection zones, small gaps in a contour are bridged, and thin strokes are
+grown to the house weight. Nothing is smoothed or redrawn.
+
+A problem that the mechanics cannot fix triggers a **coached regeneration** with only the
+failed rules added to the prompt (`prompts.coach_prompt`). The loop is bounded: at most
+`1 + quality_retries` = **3 generations**, of which at most **3 repair attempts**. The
+best-scoring drawing is kept and the per-attempt issues, fixes and scores are stored with
+the result.
+
+**Vision check (optional, local).** If the owner installs the checker (Local AI settings →
+Install checker, ~7 GB, `Qwen/Qwen2.5-VL-3B-Instruct`, Apache-2.0), a second pass compares
+the drawing with the photograph and answers eight strict JSON questions: complete,
+contours match, clothing outlined, clothing empty, floaters, background noise, missing
+parts, invented details. Nothing is uploaded; the model runs on this computer. A rejected
+drawing earns one more coached generation inside the same bound. Without the checker the
+pixel checks decide alone and the status says so.
+
 ### Stage 3 — Conservative cleanup (`core/local_ai/cleanup.py`)
 
 Only what a raster needs: invert a wrongly inverted canvas, make near-white paper true white,
@@ -237,6 +285,25 @@ and joins. The buffer union includes the full-width mounting rail; separate stro
 are joined to the nearest boundary with a hidden 0.3 mm connector and extruded with
 `manifold3d`. The result is one watertight, printable body whose 2D projection matches the
 SVG.
+
+### Stage 6 — 3D model check (`core/mesh_audit.py`)
+
+The real triangles are audited before export: open edges, non-manifold edges, degenerate
+and duplicate faces, bodies that are not connected to the artwork, fragments that merely
+touch a clip of the line, and line widths below the printable minimum. Repairs are safe
+and bounded (**3 attempts**): duplicate/degenerate faces are removed, islands close enough
+to the artwork are joined with a hidden bridge, touching parts are unioned, and when the
+lines are too thin the model is rebuilt twice from the vectors with a wider union. The
+result is never labelled printable while a problem remains: the status shows the
+remaining issues, the repairs tried and the exact export blocker, and the export dialog
+refuses the model.
+
+### Stage 7 — Preview and approval (`ui/`)
+
+The Local AI panel shows the seven workflow steps (AI drawing, quality check, AI repair,
+vectorising, 3D generation, 3D model check, preview & approval) with done/failed/repair
+states. The 3D viewer shows the model with real lighting and allows rotation, zoom, front
+and side views, so a defect is visible before printing.
 
 ### House style enforced by both engines
 

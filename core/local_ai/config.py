@@ -141,6 +141,9 @@ def _int(value: Any, lo: int, hi: int, fallback: int) -> int:
         return fallback
 
 
+MAX_RETRIES = 2
+
+
 @dataclass
 class LocalAISettings:
     """Owner-controlled local generation settings.  Contains no credentials."""
@@ -159,6 +162,16 @@ class LocalAISettings:
     keep_model_loaded: bool = True
     # Remove ink that the photograph's subject mask proves is background.
     filter_background_ink: bool = True
+    # Quality gate: repair the drawing between generation and vectorisation.
+    quality_gate: bool = True
+    # Extra generations when a check fails (never endless).
+    quality_retries: int = 2
+    # Empty garment surfaces and keep their outlines intact.
+    clean_garments: bool = True
+    # Thicken thin strokes to the house weight.
+    bolden_lines: bool = True
+    # Optional local vision review (Qwen2.5-VL, installed separately).
+    vision_review: bool = True
     # Reserved for a future, explicitly configured external provider.  It is
     # disabled by default and nothing in the normal workflow can call one.
     external_provider_enabled: bool = False
@@ -202,6 +215,11 @@ class LocalAISettings:
         obj.max_upload_mb = _clamp(obj.max_upload_mb, 1.0, 100.0, 60.0)
         obj.keep_model_loaded = bool(obj.keep_model_loaded)
         obj.filter_background_ink = bool(obj.filter_background_ink)
+        obj.quality_gate = bool(obj.quality_gate)
+        obj.clean_garments = bool(obj.clean_garments)
+        obj.bolden_lines = bool(obj.bolden_lines)
+        obj.vision_review = bool(obj.vision_review)
+        obj.quality_retries = _int(obj.quality_retries, 0, 2, 2)
         obj.external_provider_enabled = False
         return obj
 

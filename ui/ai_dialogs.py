@@ -8,7 +8,7 @@ engine works on this machine.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -183,6 +183,29 @@ class LocalAISettingsDialog(QDialog):
         self.keep_loaded.setToolTip(
             "Faster repeated generations. Disable it to release VRAM after each drawing.")
         form.addWidget(self.keep_loaded, 3, 0, 1, 4)
+
+        self.quality_toggle = QCheckBox("Check every drawing and repair it before 3D")
+        self.quality_toggle.setToolTip(
+            "Measures line weight, clothing surfaces, contours, stray lines and "
+            "background ink; repairs them and regenerates up to twice when a "
+            "problem remains.")
+        form.addWidget(self.quality_toggle, 4, 0, 1, 4)
+        self.clean_toggle = QCheckBox("Keep clothing surfaces empty (no folds or seams)")
+        form.addWidget(self.clean_toggle, 5, 0, 1, 4)
+        self.bold_toggle = QCheckBox("Thicken lines that are too thin")
+        form.addWidget(self.bold_toggle, 6, 0, 1, 4)
+        self.vision_toggle = QCheckBox(
+            "Second check with a local vision model (nothing is uploaded)")
+        self.vision_toggle.setToolTip(
+            "An optional 7 GB model that compares the drawing with the photograph. "
+            "Without it the local pixel checks alone decide.")
+        form.addWidget(self.vision_toggle, 7, 0, 1, 3)
+        self.vision_button = make_button("Install checker", "ghost")
+        self.vision_button.setToolTip(
+            "Downloads Qwen2.5-VL-3B from Hugging Face into this computer's "
+            "LineForge folder. It runs locally; no drawing is sent anywhere.")
+        self.vision_button.clicked.connect(self._install_vision)
+        form.addWidget(self.vision_button, 7, 3)
         form.setColumnStretch(1, 1)
         form.setColumnStretch(3, 1)
         layout.addWidget(settings_frame)
@@ -256,6 +279,17 @@ class LocalAISettingsDialog(QDialog):
         self.seed_spin.setValue(settings.seed)
         self.style_toggle.setChecked(settings.use_style_references)
         self.keep_loaded.setChecked(settings.keep_model_loaded)
+        self.quality_toggle.setChecked(settings.quality_gate)
+        self.clean_toggle.setChecked(settings.clean_garments)
+        self.bold_toggle.setChecked(settings.bolden_lines)
+        self.vision_toggle.setChecked(settings.vision_review)
+        try:
+            from core.local_ai import vision as _vision
+            installed = _vision.vision_installed()
+        except Exception:  # noqa: BLE001
+            installed = False
+        self.vision_button.setText("Checker installed" if installed else "Install checker")
+        self.vision_button.setEnabled(not installed)
         self.steps_spin.setToolTip(
             f"{spec.name} is distilled for {spec.steps} steps.")
 
@@ -297,6 +331,10 @@ class LocalAISettingsDialog(QDialog):
         settings.seed = int(self.seed_spin.value())
         settings.use_style_references = self.style_toggle.isChecked()
         settings.keep_model_loaded = self.keep_loaded.isChecked()
+        settings.quality_gate = self.quality_toggle.isChecked()
+        settings.clean_garments = self.clean_toggle.isChecked()
+        settings.bolden_lines = self.bold_toggle.isChecked()
+        settings.vision_review = self.vision_toggle.isChecked()
         self.service.save_settings(settings)
         self.action_status.setText("Generation settings saved.")
         self._refresh()
@@ -314,6 +352,44 @@ class LocalAISettingsDialog(QDialog):
         self.save_settings_button.setEnabled(not busy)
         if message:
             self.action_status.setText(message)
+
+    def _install_vision(self) -> None:
+        """Download the optional local vision checker (explicit, offline after)."""
+        from core.local_ai import vision
+
+        if vision.vision_installed():
+            self.action_status.setText("The vision checker is already installed and runs locally.")
+            return
+        answer = QMessageBox.question(
+            self, "Download the vision checker",
+            "This downloads about 7 GB (Qwen2.5-VL-3B, Apache-2.0) once from "
+            "Hugging Face into your LineForge model folder and then runs entirely "
+            "on this computer. No photograph is uploaded. Continue?")
+        if answer != QMessageBox.Yes:
+            return
+        self._set_busy(True, "Downloading the vision checker…")
+
+        class _Worker(QThread):
+            done = Signal(str)
+
+            def run(self) -> None:  # noqa: D401 - QThread
+                try:
+                    vision.it_download(vision.vision_directory())
+                    self.done.emit("")
+                except Exception as exc:  # noqa: BLE001
+                    self.done.emit(f"{type(exc).__name__}: {exc}")
+
+        worker = _Worker(self)
+        self._vision_worker = worker
+
+        def finished(error: str) -> None:
+            self._set_busy(False)
+            self.action_status.setText(
+                "Vision checker installed; it now runs locally." if not error
+                else f"Vision checker download failed: {error}")
+
+        worker.done.connect(finished)
+        worker.start()
 
     def _install(self) -> None:
         if self._install_worker is not None and self._install_worker.isRunning():

@@ -42,16 +42,27 @@ from .ink_audit import (
     find_dangling_fragments,
 )
 from .manager import ModelManager, model_status
-from .prompts import PORTRAIT_TILE_NAME, build_prompt, prompt_fingerprint
+from .prompts import (
+    PORTRAIT_TILE_NAME,
+    build_prompt,
+    coach_prompt,
+    prompt_fingerprint,
+)
+from .quality import QualityReport, refine_drawing, repair_drawing, check_drawing
 from .style import StyleReference
 from .subject import (
     SUBJECT_VERSION,
+    PhotoLabels,
     SubjectMask,
     align_subject_mask,
     build_subject_mask,
+    map_labels_to_drawing,
+    photo_labels,
+    segmenter_gpu_allowed,
     subject_kind,
     unload_subject_model,
 )
+from .vision import VisionVerdict, review_drawing, unload_vision, vision_available
 
 LOGGER = logging.getLogger("LineForge.local_ai")
 
@@ -78,6 +89,9 @@ class PhotoAnalysis:
     people_count: int = 0
     face_boxes: list[tuple[int, int, int, int]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    # Pixel classes (garment, skin, hair, animal) measured once and reused by
+    # every quality check, in this generation and in any retry.
+    labels: PhotoLabels | None = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -112,6 +126,9 @@ class GeneratedIllustration:
     ink_quality: dict[str, Any] = field(default_factory=dict)
     subject_quality: dict[str, Any] = field(default_factory=dict)
     removed_ink: np.ndarray | None = None
+    quality: dict[str, Any] = field(default_factory=dict)
+    vision: dict[str, Any] = field(default_factory=dict)
+    steps_taken: list[dict[str, Any]] = field(default_factory=list)
 
     def meta(self) -> dict[str, Any]:
         return {
@@ -132,6 +149,10 @@ class GeneratedIllustration:
                               if self.face_blanking else {}),
             "ink_quality": dict(self.ink_quality),
             "subject_quality": dict(self.subject_quality),
+            "quality": dict(self.quality),
+            "vision": dict(self.vision),
+            "passages": list(self.steps_taken),
+            "approved": bool(self.quality.get("ok")) and self.vision.get("approved", True) is not False,
             "ink_version": INK_AUDIT_VERSION,
             "subject_version": SUBJECT_VERSION,
             "ink_filtered": int(self.ink_quality.get("removed_px", 0)) > 0,
@@ -422,6 +443,7 @@ class FluxKleinEngine:
         self._loaded_precision = ""
         self._loaded_device = ""
         unload_subject_model()
+        unload_vision()
         gc.collect()
         try:
             import torch  # noqa: PLC0415
@@ -439,66 +461,22 @@ class FluxKleinEngine:
                                   photo_work.shape)
         return build_subject_mask(photo_work, boxes)
 
-    # ------------------------------------------------------------------ generate
-    def generate(self, photo: np.ndarray,
-                 references: Sequence[StyleReference] = (),
-                 progress: ProgressFn | None = None,
-                 should_cancel: CancelFn | None = None,
-                 analysis: PhotoAnalysis | None = None,
-                 size_override: int | None = None,
-                 steps_override: int | None = None,
-                 subject: SubjectMask | None = None) -> GeneratedIllustration:
-        progress = progress or (lambda _p, _m: None)
-        should_cancel = should_cancel or (lambda: False)
-        if photo is None or getattr(photo, "size", 0) == 0:
-            raise LocalEngineError("No photograph is available to redraw.", "input")
-
-        started = time.perf_counter()
-        progress(1, "Analysing the photograph…")
-        analysis = analysis or analyse_photo(photo)
-        if should_cancel():
-            raise LocalEngineError("Cancelled", "cancelled")
-
-        photo_work = _resize_max(photo, PHOTO_MAX_EDGE)
-        face_boxes_work = _scale_face_boxes(analysis.face_boxes, photo.shape,
-                                           photo_work.shape)
-        width, height = output_dimensions(
-            photo_work, size_override or self.settings.resolution)
-        close_up = is_close_up(analysis)
-        include_body = includes_visible_body(analysis)
-        # Understand the subject *before* choosing the prompt: a close-up pet
-        # must not receive the human portrait text just because a face-like
-        # region was detected.
-        subject = subject or build_subject_mask(photo_work, face_boxes_work)
-        kind = subject_kind(subject)
-        prompt = build_prompt(
-            len(references), analysis.people_count,
-            portrait_tile=bool(references
-                               and references[0].name == PORTRAIT_TILE_NAME),
-            close_up=close_up, subject_kind=kind, include_body=include_body)
-        refs = list(references)
-
-        try:
-            import torch  # noqa: PLC0415
-        except Exception as exc:  # noqa: BLE001
-            raise _translate_exception(exc) from exc
+    # ------------------------------------------------------------- one image
+    def render(self, photo_work: np.ndarray, prompt: str,
+               images: list[Image.Image], width: int, height: int,
+               steps: int, seed: int, progress: ProgressFn,
+               should_cancel: CancelFn,
+               stage: str = "Drawing", base_pct: int = 22,
+               span: int = 58) -> np.ndarray:
+        """Run the diffusers pipeline once with a cancellable step callback."""
+        import torch  # noqa: PLC0415
 
         pipe = self._load(progress)
         device = "cuda" if torch.cuda.is_available() and "cpu" not in self._loaded_device else "cpu"
-        seed = int(self.settings.seed)
-        if seed < 0:
-            seed = int.from_bytes(os.urandom(4), "little") & 0x7FFFFFFF
         generator = torch.Generator(device="cuda" if device == "cuda" else "cpu")
-        generator.manual_seed(seed)
-
-        if should_cancel():
-            raise LocalEngineError("Cancelled", "cancelled")
-
-        steps = int(steps_override or self.settings.steps)
+        generator.manual_seed(int(seed))
         guidance = float(self.settings.guidance)
         started_at = time.perf_counter()
-        progress(22, f"Redrawing {analysis.people_count or 'the'} subject"
-                     f"{'s' if analysis.people_count != 1 else ''} locally…")
 
         def on_step(_pipe, step_index: int, _timestep, callback_kwargs):
             if should_cancel():
@@ -508,16 +486,9 @@ class FluxKleinEngine:
                     "Local generation exceeded the configured timeout. Increase the "
                     "timeout in Local AI settings or use a smaller resolution.",
                     "timeout")
-            pct = 24 + int(58 * (step_index + 1) / max(1, steps))
-            progress(pct, f"Denoising locally · step {step_index + 1} of {steps}")
+            pct = base_pct + int(span * (step_index + 1) / max(1, steps))
+            progress(pct, f"{stage} locally · step {step_index + 1} of {steps}")
             return callback_kwargs
-
-        images: list[Image.Image] = [_pil_rgb(photo_work)]
-        for ref in refs:
-            try:
-                images.append(Image.open(io.BytesIO(ref.png_bytes)).convert("RGB"))
-            except Exception:  # noqa: BLE001 - a broken plate must not stop generation
-                LOGGER.warning("Skipping unreadable style reference %s", ref.name)
 
         try:
             result = pipe(
@@ -536,29 +507,19 @@ class FluxKleinEngine:
             raise
         except Exception as exc:  # noqa: BLE001
             raise _translate_exception(exc) from exc
+        output = np.asarray(result.images[0].convert("RGB"), dtype=np.uint8)
+        return cv2.cvtColor(output, cv2.COLOR_RGB2BGR)
 
-        if should_cancel():
-            raise LocalEngineError("Cancelled", "cancelled")
-        progress(85, "Cleaning the illustration without smoothing it…")
-        try:
-            output = np.asarray(result.images[0].convert("RGB"), dtype=np.uint8)
-            output = cv2.cvtColor(output, cv2.COLOR_RGB2BGR)
-            cleaned, cleanup = clean_illustration(output)
-            # Enforce the empty-face rule on the raster: a stray eye, nostril,
-            # mouth or ear must never reach the vector or the STL.
-            cleaned, face_blanking = blank_faces(
-                cleaned, photo_work.shape[:2], face_boxes_work)
-        except IllustrationCleanupError as exc:
-            raise LocalEngineError(str(exc), "blank") from exc
-        except Exception as exc:  # noqa: BLE001
-            raise _translate_exception(exc) from exc
-
-        # ---------------------------------------------------------- ink audit
-        # The drawing is only allowed to contain the photograph's subjects.
-        # A photo-derived mask decides what is subject; ink substantially
-        # outside it (grass, trees, walls, floating fragments) is removed as
-        # whole components so no contour is cut in half.
-        progress(87, "Checking the drawing against the photograph…")
+    def _post_clean(self, output: np.ndarray, photo_work: np.ndarray,
+                    face_boxes_work, subject: SubjectMask
+                    ) -> tuple[np.ndarray, CleanupStats, FaceBlankStats,
+                               InkQuality, SubjectMask, np.ndarray | None, int, int]:
+        """Threshold, blank faces, drop background ink.  Facts only, no retry."""
+        cleaned, cleanup = clean_illustration(output)
+        # Enforce the empty-face rule on the raster: a stray eye, nostril, mouth
+        # or ear must never reach the vector or the STL.
+        cleaned, face_blanking = blank_faces(
+            cleaned, photo_work.shape[:2], face_boxes_work)
         subject = align_subject_mask(subject, cleaned)
         ink_before = analyse_ink(cleaned, subject)
         removed_ink: np.ndarray | None = None
@@ -587,20 +548,258 @@ class FluxKleinEngine:
         ink_after.before_background_ratio = ink_before.background_ratio
         ink_after.removed_components = removed_components
         ink_after.removed_px = removed_px
-        subject_quality = subject.to_dict()
+        return (cleaned, cleanup, face_blanking, ink_after, subject,
+                removed_ink, removed_components, removed_px)
 
+    # ------------------------------------------------------------------ generate
+    def generate(self, photo: np.ndarray,
+                 references: Sequence[StyleReference] = (),
+                 progress: ProgressFn | None = None,
+                 should_cancel: CancelFn | None = None,
+                 analysis: PhotoAnalysis | None = None,
+                 size_override: int | None = None,
+                 steps_override: int | None = None,
+                 subject: SubjectMask | None = None,
+                 labels: PhotoLabels | None = None) -> GeneratedIllustration:
+        """Draw, check the drawing, repair or redraw, and check again.
+
+        The loop is bounded: at most ``1 + quality_retries`` generations (three
+        in total).  Each repair is charged to a specific measured problem, and
+        every passage is recorded, so the UI can show what happened and the
+        result is never presented as approved when a problem remains.
+        """
+        progress = progress or (lambda _p, _m: None)
+        should_cancel = should_cancel or (lambda: False)
+        if photo is None or getattr(photo, "size", 0) == 0:
+            raise LocalEngineError("No photograph is available to redraw.", "input")
+
+        started = time.perf_counter()
+        progress(1, "Analysing the photograph…")
+        analysis = analysis or analyse_photo(photo)
+        if should_cancel():
+            raise LocalEngineError("Cancelled", "cancelled")
+
+        photo_work = _resize_max(photo, PHOTO_MAX_EDGE)
+        face_boxes_work = _scale_face_boxes(analysis.face_boxes, photo.shape,
+                                           photo_work.shape)
+        width, height = output_dimensions(
+            photo_work, size_override or self.settings.resolution)
+        close_up = is_close_up(analysis)
+        include_body = includes_visible_body(analysis)
+        # Understand the subject *before* choosing the prompt: a close-up pet
+        # must not receive the human portrait text just because a face-like
+        # region was detected.
+        labels = labels or analysis.labels
+        if labels is None and self.settings.clean_garments:
+            # The garment parser needs the GPU for a moment; the illustration
+            # model is not loaded yet at this point in the first pass.
+            try:
+                labels = photo_labels(photo_work, face_boxes_work)
+            except Exception as exc:  # noqa: BLE001 - quality must degrade softly
+                LOGGER.warning("Photo labels unavailable: %s", exc)
+                labels = None
+            analysis.labels = labels
+        subject = subject or build_subject_mask(photo_work, face_boxes_work, labels)
+        kind = subject_kind(subject)
+        base_prompt = build_prompt(
+            len(references), analysis.people_count,
+            portrait_tile=bool(references
+                               and references[0].name == PORTRAIT_TILE_NAME),
+            close_up=close_up, subject_kind=kind, include_body=include_body)
+        prompt = base_prompt
+        refs = list(references)
+
+        try:
+            import torch  # noqa: BLE001,PLC0415
+        except Exception as exc:  # noqa: BLE001
+            raise _translate_exception(exc) from exc
+        _ = torch
+
+        self._load(progress)
+        seed = int(self.settings.seed)
+        if seed < 0:
+            seed = int.from_bytes(os.urandom(4), "little") & 0x7FFFFFFF
+        if should_cancel():
+            raise LocalEngineError("Cancelled", "cancelled")
+
+        steps = int(steps_override or self.settings.steps)
+        guidance = float(self.settings.guidance)
+        attempts = 1 + (int(self.settings.quality_retries)
+                        if self.settings.quality_gate else 0)
+        attempts = max(1, min(3, attempts))
+        passages: list[dict[str, Any]] = []
+        cleaned: np.ndarray | None = None
+        quality: QualityReport | None = None
+        best: tuple[float, np.ndarray, QualityReport] | None = None
+        best_extra: dict[str, Any] = {}
+        round_seed = seed
+
+        for attempt in range(attempts):
+            if attempt:
+                progress(4, f"Repairing the drawing · attempt {attempt} of {attempts - 1}")
+                round_seed = (seed + attempt * 7919) & 0x7FFFFFFF
+            people = analysis.people_count or 'the'
+            suffix = 's' if analysis.people_count != 1 else ''
+            progress(22 if not attempt else 30,
+                     f"Redrawing {people} subject{suffix} locally"
+                     + (f" · attempt {attempt + 1} of {attempts}" if attempt else "…"))
+            images: list[Image.Image] = [_pil_rgb(photo_work)]
+            for ref in refs:
+                try:
+                    images.append(Image.open(io.BytesIO(ref.png_bytes)).convert("RGB"))
+                except Exception:  # noqa: BLE001 - a broken plate must not stop generation
+                    LOGGER.warning("Skipping unreadable style reference %s", ref.name)
+            # Release the segmenters before diffusion: they would otherwise
+            # compete with FLUX for a 12 GB card.  They are loaded again by the
+            # quality check a moment later.
+            with segmenter_gpu_allowed(False):
+                output = self.render(photo_work, prompt, images, width, height,
+                                     steps, round_seed, progress, should_cancel,
+                                     stage="Drawing" if not attempt else "Redrawing",
+                                     base_pct=30 if attempt else 24, span=44)
+            if should_cancel():
+                raise LocalEngineError("Cancelled", "cancelled")
+            progress(76, "Cleaning the illustration without smoothing it…")
+            try:
+                (cleaned, cleanup, face_blanking, ink_after, subject,
+                 removed_ink, removed_components, removed_px) = self._post_clean(
+                    output, photo_work, face_boxes_work, subject)
+            except IllustrationCleanupError as exc:
+                if attempt + 1 >= attempts:
+                    raise LocalEngineError(str(exc), "blank") from exc
+                passages.append({"attempt": attempt + 1, "generation": "empty",
+                                 "issues": ["blank"]})
+                continue
+            except Exception as exc:  # noqa: BLE001
+                raise _translate_exception(exc) from exc
+
+            progress(80, "Checking quality: clothing, contours, stray lines…")
+            # The drawing can come back with a different crop than the
+            # photograph; align every label mask with the drawing once.
+            labels = map_labels_to_drawing(labels, photo_work.shape[:2],
+                                           cleaned.shape[:2]) \
+                if labels is not None else None
+            drawing, quality = refine_drawing(
+                cleaned, labels, attempts=2,
+                garments=self.settings.clean_garments,
+                bolden=self.settings.bolden_lines)
+            passage = {
+                "attempt": attempt + 1,
+                "seed": round_seed,
+                "issues": quality.codes(),
+                "fixes": list(quality.fixes),
+                "summary": quality.summary(),
+                "ok": quality.ok,
+            }
+            passages.append(passage)
+            LOGGER.info("Quality attempt %d: ok=%s issues=%s",
+                        attempt + 1, quality.ok, quality.codes())
+            score = _quality_score(quality)
+            extra = {"cleanup": cleanup, "face_blanking": face_blanking,
+                     "ink_after": ink_after, "subject": subject,
+                     "removed_ink": removed_ink,
+                     "removed_components": removed_components,
+                     "removed_px": removed_px}
+            if best is None or score < best[0]:
+                best = (score, drawing, quality)
+                best_extra = extra
+            cleaned = drawing
+            # Coach the next generation with the measured problems only.
+            prompt = coach_prompt(base_prompt, quality.codes())
+            if quality.ok and not (self.settings.quality_gate
+                                   and self.settings.vision_review
+                                   and vision_available()):
+                break
+            # When the pixel checks are happy but the optional vision check is
+            # installed, the loop keeps one attempt available for it.
+
+        # The optional local vision check: the same rules, judged by a model that
+        # can see the photograph and the drawing.  A rejection is a measured
+        # problem, so it earns one more coached generation, inside the same
+        # bound as the pixel checks (never endless).
+        vision = VisionVerdict()
+        checked = 0
+        while (self.settings.quality_gate and self.settings.vision_review
+               and cleaned is not None and checked < self.settings.quality_retries
+               and vision_available() and attempt < attempts):
+            checked += 1
+            progress(86, "Second check with the local vision model…")
+            with segmenter_gpu_allowed(False):
+                vision = review_drawing(photo_work, cleaned,
+                                        [issue.message for issue in quality.errors])
+            if not vision.reviewed or vision.approved:
+                break
+            passages.append({"attempt": attempt + 1, "vision": vision.to_dict(),
+                             "issues": vision.failed_checks + vision.problems[:2]})
+            LOGGER.info("Vision review rejected the drawing: %s", vision.problems)
+            attempt += 1
+            progress(4, f"Repairing the drawing · attempt {attempt} of {attempts - 1}")
+            round_seed = (seed + attempt * 7919) & 0x7FFFFFFF
+            prompt = coach_prompt(base_prompt,
+                                  vision.failed_checks + vision.problems[:2])
+            with segmenter_gpu_allowed(False):
+                output = self.render(photo_work, prompt, images, width, height,
+                                     steps, round_seed, progress, should_cancel,
+                                     stage="Redrawing", base_pct=30, span=44)
+            progress(76, "Cleaning the illustration without smoothing it…")
+            (candidate, cleanup, face_blanking, ink_after, subject,
+             removed_ink, removed_components, removed_px) = self._post_clean(
+                output, photo_work, face_boxes_work, subject)
+            labels = map_labels_to_drawing(labels, photo_work.shape[:2],
+                                           candidate.shape[:2])                 if labels is not None else None
+            cleaned, quality = refine_drawing(
+                candidate, labels, attempts=2,
+                garments=self.settings.clean_garments,
+                bolden=self.settings.bolden_lines)
+            score = _quality_score(quality)
+            passages.append({"attempt": attempt + 1, "seed": round_seed,
+                             "issues": quality.codes(), "fixes": list(quality.fixes),
+                             "summary": quality.summary(), "ok": quality.ok})
+            if best is None or score < best[0]:
+                best = (score, cleaned, quality)
+                best_extra = {"cleanup": cleanup, "face_blanking": face_blanking,
+                              "ink_after": ink_after, "subject": subject,
+                              "removed_ink": removed_ink,
+                              "removed_components": removed_components,
+                              "removed_px": removed_px}
+
+        if best is not None and (quality is None or not quality.ok):
+            cleaned, quality = best[1], best[2]
+            cleanup = best_extra.get("cleanup")
+            face_blanking = best_extra.get("face_blanking")
+            ink_after = best_extra.get("ink_after")
+            subject = best_extra.get("subject", subject)
+            removed_ink = best_extra.get("removed_ink")
+            removed_components = best_extra.get("removed_components", 0)
+            removed_px = best_extra.get("removed_px", 0)
+            for passage in passages:
+                passage["chosen"] = passage.get("attempt") == (len(passages))
+        if cleaned is None or quality is None:
+            raise LocalEngineError(
+                "The local model returned no usable illustration after "
+                f"{attempts} attempt(s). Try again or switch to the classic engine.",
+                "blank")
+
+        if not vision.available and self.settings.quality_gate:
+            # Be explicit instead of implying a second check ran: the pixel
+            # checks decided alone because the local model is not installed.
+            LOGGER.info("Vision check not installed (optional local model); "
+                        "the pixel checks decided alone")
+
+        subject_quality = subject.to_dict()
         duration = time.perf_counter() - started
         png = illustration_png(cleaned)
         LOGGER.info(
             "Local illustration generated model=%s seed=%s size=%sx%s steps=%s "
-            "precision=%s duration=%.1fs coverage=%.3f",
+            "precision=%s duration=%.1fs approved=%s",
             self.spec.id, seed, width, height, steps,
-            self._loaded_precision, duration, cleanup.ink_coverage,
+            self._loaded_precision, duration, quality.ok and vision.approved,
         )
         if not self.settings.keep_model_loaded:
             self.unload()
         progress(92, "Local illustration ready")
 
+        vision_state = vision.to_dict()
         return GeneratedIllustration(
             image=cleaned,
             png_bytes=png,
@@ -622,6 +821,9 @@ class FluxKleinEngine:
             ink_quality=ink_after.to_dict(),
             subject_quality=subject_quality,
             removed_ink=removed_ink,
+            quality=quality.to_dict(),
+            vision=vision_state,
+            steps_taken=passages,
         )
 
     # ------------------------------------------------------------------ test
@@ -643,6 +845,29 @@ class FluxKleinEngine:
                                    height=test_image.shape[0], people_count=1),
             size_override=512, steps_override=min(4, self.settings.steps),
         )
+
+
+_SCORE_WEIGHTS = {
+    "thin_lines": 6.0,
+    "grey_ink": 5.0,
+    "garment_interior": 14.0,
+    "garment_outline": 10.0,
+    "incomplete": 12.0,
+    "garment_incomplete": 8.0,
+    "dashed": 2.0,
+    "background_lines": 1.0,
+}
+
+
+def _quality_score(report: QualityReport) -> float:
+    """How far a drawing is from the house rules; lower is better."""
+    score = 0.0
+    for issue in report.issues:
+        score += _SCORE_WEIGHTS.get(issue.code, 3.0)
+    score += max(0.0, 0.85 - report.subject_coverage) * 25.0
+    score += report.garment.interior_share * 150.0
+    score += report.garment.missing_ratio * 40.0
+    return score
 
 
 def _test_photograph() -> np.ndarray:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -155,6 +156,7 @@ class MainWindow(QMainWindow):
         self.export_panel_button.setEnabled(False)
         self._refresh_history_buttons()
         self._set_badges(idle=True)
+        self._set_workflow(1, "idle")
         self._status("Ready — import a photograph or drop one onto the workspace.")
         self.progress.setValue(0)
 
@@ -322,6 +324,12 @@ class MainWindow(QMainWindow):
         self.ai_status_label = small_label("Checking the local engine…", "hint")
         self.ai_status_label.setWordWrap(True)
         panel.add(self.ai_status_label)
+        # The seven-step workflow, visible from start to finish so a running
+        # repair never looks like a frozen window.
+        self.workflow_label = small_label("", "hint")
+        self.workflow_label.setWordWrap(True)
+        self.workflow_label.setTextFormat(Qt.RichText)
+        panel.add(self.workflow_label)
         self.ai_model_label = small_label("", "hint")
         self.ai_model_label.setWordWrap(True)
         panel.add(self.ai_model_label)
@@ -1502,6 +1510,7 @@ class MainWindow(QMainWindow):
         self._active_worker = worker
         self._ai_worker = worker
         self._active_mode = "ai"
+        self._set_workflow(1, "active", "Redrawing the photograph on this computer")
         self.progress.setValue(2)
         self.export_button_top.setEnabled(False)
         self.export_panel_button.setEnabled(False)
@@ -1530,6 +1539,7 @@ class MainWindow(QMainWindow):
         self._active_worker = worker
         self._vector_worker = worker
         self._active_mode = "vector"
+        self._set_workflow(4, "active", "Tracing the saved illustration")
         self.progress.setValue(2)
         self.export_button_top.setEnabled(False)
         self.export_panel_button.setEnabled(False)
@@ -1584,6 +1594,21 @@ class MainWindow(QMainWindow):
         self.progress.setValue(int(value))
         if message:
             self._status(message)
+            lowered = message.lower()
+            if self._active_mode == "ai":
+                if "quality" in lowered or "checking" in lowered:
+                    self._set_workflow(2, "active", message)
+                elif "repairing" in lowered or "attempt" in lowered:
+                    self._set_workflow(3, "active", message)
+                elif "vision" in lowered:
+                    self._set_workflow(2, "active", message)
+                elif "tracing" in lowered or "vector" in lowered:
+                    self._set_workflow(4, "active", message)
+                elif "geometry" in lowered or "3d" in lowered:
+                    self._set_workflow(5, "active", message)
+            elif self._active_mode == "vector" and ("geometry" in lowered
+                                                      or "3d" in lowered):
+                self._set_workflow(5, "active", message)
 
     def _apply_pipeline_result(self, result: dict) -> None:
         path = result.get("path")
@@ -1635,6 +1660,67 @@ class MainWindow(QMainWindow):
             )
         self._schedule_history()
 
+    # ----------------------------------------------------------- workflow
+    WORKFLOW_STEPS = (
+        "AI drawing",
+        "Quality check",
+        "AI repair",
+        "Vectorising",
+        "3D generation",
+        "3D model check",
+        "Preview &amp; approval",
+    )
+
+    def _set_workflow(self, current: int, state: str = "active",
+                      detail: str = "") -> None:
+        """Show which of the seven steps is running, done or failed."""
+        if not hasattr(self, "workflow_label"):
+            return
+        parts = []
+        for index, name in enumerate(self.WORKFLOW_STEPS, start=1):
+            if index < current:
+                colour, mark = "#5ec27b", "✓"
+            elif index == current:
+                colour = {"error": "#e2635b", "warn": "#e3a542", "ok": "#5ec27b"}.get(
+                    state, "#7fb0ff")
+                mark = {"error": "✕", "warn": "!", "ok": "✓"}.get(state, "▸")
+            else:
+                colour, mark = "#6b7280", "·"
+            parts.append(f"<span style='color:{colour}'>{mark} {index}. {name}</span>")
+        text = "<br>".join(parts)
+        if detail:
+            text += f"<br><span style='color:#9aa4b2'>{detail}</span>"
+        self.workflow_label.setText(text)
+
+    def _workflow_from_meta(self) -> None:
+        """Final state of the workflow after a local AI generation."""
+        meta = self.ai_meta or {}
+        quality = meta.get("quality") or {}
+        vision = meta.get("vision") or {}
+        approved = bool(quality.get("ok")) and vision.get("approved", True) is not False
+        issues = [i.get("message", "") for i in quality.get("issues", [])]
+        fixes = quality.get("fixes") or []
+        detail_parts = []
+        if fixes:
+            detail_parts.append("repairs: " + "; ".join(fixes[:3]))
+        if not approved and issues:
+            detail_parts.append("still open: " + "; ".join(issues[:3]))
+        vision_text = vision.get("summary") or ""
+        if vision.get("reviewed"):
+            detail_parts.append(f"vision check: {'approved' if vision.get('approved') else '; '.join(vision.get('problems') or [])}")
+        elif vision_text:
+            detail_parts.append(vision_text)
+        model = self.model_result
+        audit = getattr(model, "audit", None) if model is not None else None
+        detail = "<br>".join(detail_parts)
+        if model is not None and audit is not None and not audit.get("ok"):
+            self._set_workflow(6, "error", detail)
+            return
+        if model is not None and not getattr(model, "validation", None).ok:
+            self._set_workflow(6, "error", detail)
+            return
+        self._set_workflow(7, "ok" if approved else "warn", detail)
+
     def _on_ai_success(self, token: int, result: dict) -> None:
         if token != self._token:
             return
@@ -1645,6 +1731,7 @@ class MainWindow(QMainWindow):
         self._ai_blocked = False
         self._ai_blocked_message = ""
         self._apply_pipeline_result(result)
+        self._workflow_from_meta()
         path = result.get("path")
         model = result.get("model")
         cached = bool(result.get("ai_from_cache"))
@@ -1755,11 +1842,20 @@ class MainWindow(QMainWindow):
                     f"{path.stats.face_mode_recommended.upper()}.")
         model = self.model_result
         if model is not None:
-            ok = model.validation.ok
+            audit = getattr(model, "audit", None) or {}
+            ok = model.validation.ok and audit.get("ok", True)
             self.mesh_badge.set_state("MESH · WATERTIGHT" if ok else "MESH · CHECK",
                                       "ok" if ok else "error")
             v = model.validation
-            if ok:
+            if audit and not audit.get("ok", True):
+                self.validation_label.setObjectName("stateError")
+                problems = [issue.get("message", "") for issue in audit.get("issues", [])
+                            if issue.get("severity", "error") == "error"]
+                self.validation_label.setText(
+                    "3D check failed: " + "; ".join(problems[:3])
+                    + (f" · repairs tried: {audit.get('attempts', 0)}" if audit.get("attempts") else ""))
+                self.validation_label.setToolTip(json.dumps(audit, indent=1))
+            elif ok:
                 self.validation_label.setObjectName("stateOk")
                 self.validation_label.setText(
                     f"Valid · 1 component · watertight · {v.triangle_count:,} triangles"

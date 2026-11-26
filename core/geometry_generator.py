@@ -27,6 +27,7 @@ except Exception:  # noqa: BLE001
     manifold3d = None
 
 from .continuous_path import LinePath
+from .mesh_audit import inspect_and_repair, audit_mesh
 from .mesh_validator import MeshValidation, empty_validation, mesh_dimensions, validate_mesh
 from .settings import ModelSettings
 
@@ -50,6 +51,9 @@ class ModelResult:
     duration_s: float = 0.0
     warnings: list[str] = field(default_factory=list)
     anchor_x_mm: float = 0.0
+    # Printability audit of the real triangles (see core.mesh_audit).
+    audit: dict = field(default_factory=dict)
+    approved: bool = True
 
     @property
     def dims_text(self) -> str:
@@ -324,6 +328,23 @@ def build_model(line: LinePath, settings: ModelSettings,
         poles = _clean_polygon(_polygon_from_parts(parts + [tab_footprint]), w, eps)
         return _extrude_polygon(poles, depth)
 
+    def normalise(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+        if len(mesh.faces) == 0:
+            raise GeometryError("Geometry generation returned an empty mesh.")
+        # The tiny closing/opening cleanup can add a few microns. Normalise X so
+        # the exported width is exactly the requested millimetre value.
+        extents = mesh.bounds[1] - mesh.bounds[0]
+        if extents[0] > 1e-6:
+            mesh.apply_scale([W / float(extents[0]), 1.0, 1.0])
+        mesh.apply_translation([-mesh.bounds[0][0], -mesh.bounds[0][1], 0.0])
+        zc = float((mesh.bounds[0][2] + mesh.bounds[1][2]) / 2.0)
+        mesh.apply_translation([0.0, 0.0, -zc])
+        try:
+            mesh.fix_normals()
+        except Exception:  # noqa: BLE001
+            pass
+        return mesh
+
     progress(34, "Extruding the solid…")
     mesh = None
     validation = None
@@ -334,26 +355,32 @@ def build_model(line: LinePath, settings: ModelSettings,
             mesh, validation = candidate, candidate_validation
         if candidate_validation.ok:
             break
-
-    if len(mesh.faces) == 0:
-        raise GeometryError("Geometry generation returned an empty mesh.")
-    # The tiny closing/opening cleanup can add a few microns. Normalise X so the
-    # exported width is exactly the requested millimetre value.
-    extents = mesh.bounds[1] - mesh.bounds[0]
-    if extents[0] > 1e-6:
-        mesh.apply_scale([W / float(extents[0]), 1.0, 1.0])
-    mesh.apply_translation([-mesh.bounds[0][0], -mesh.bounds[0][1], 0.0])
-    # Centre in Z, keep the bottom on z=0? The artwork stands upright with its
-    # mid-plane at z=0, which is convenient for printing and viewing.
-    zc = float((mesh.bounds[0][2] + mesh.bounds[1][2]) / 2.0)
-    mesh.apply_translation([0.0, 0.0, -zc])
-    try:
-        mesh.fix_normals()
-    except Exception:  # noqa: BLE001
-        pass
+    mesh = normalise(mesh)
 
     progress(86, "Validating the mesh…")
-    validation = validate_mesh(mesh)
+    # Audit the actual triangles, repair what is safe and audit again.  A model
+    # is never labelled printable while a problem remains.
+    mesh, audit, approved = inspect_and_repair(
+        mesh, stroke_mm=w,
+        progress=lambda p, m: progress(min(97, int(p * 0.1) + 86), m))
+    rebuilds = 0
+    rebuild_note = ""
+    while (not approved and rebuilds < 2
+           and any(issue.code == "thin_stroke" for issue in audit.errors)):
+        # Lines too thin to print can only be fixed in the source vectors: wipe
+        # the small gaps between overlapping strokes and extrude again.
+        rebuilds += 1
+        progress(97, f"Rebuilding the model with bolder strokes (attempt {rebuilds} of 2)…")
+        cleaner = (None, 0.08, 0.14, 0.22, 0.32)[rebuilds]
+        mesh = normalise(attempt(cleaner))
+        mesh, audit, approved = inspect_and_repair(mesh, stroke_mm=w)
+    validation = audit.validation or validate_mesh(mesh)
+    if rebuilds:
+        rebuild_note = f"Lines were thickened and the model rebuilt {rebuilds}× so it can print."
+        warnings.append(rebuild_note)
+    if not approved:
+        errors = "; ".join(issue.message for issue in audit.errors[:3])             or "the model did not pass its print check"
+        warnings.append(f"3D check: {errors}")
     width, height_actual, depth_actual = mesh_dimensions(mesh)
     if height_actual > 320:
         warnings.append(f"Model is {height_actual:.0f} mm tall; check the selected width.")
@@ -376,4 +403,6 @@ def build_model(line: LinePath, settings: ModelSettings,
         duration_s=duration,
         warnings=warnings,
         anchor_x_mm=anchor_x,
+        audit=audit.to_dict(),
+        approved=bool(approved),
     )

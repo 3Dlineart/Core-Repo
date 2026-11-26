@@ -91,6 +91,9 @@ def main() -> int:
         "refs": list(result.references),
         "subject": result.subject_quality,
         "ink": result.ink_quality,
+        "quality": result.quality,
+        "vision": result.vision,
+        "passages": result.steps_taken,
     }
     (outdir / "record.json").write_text(json.dumps(record, indent=2),
                                         encoding="utf-8")

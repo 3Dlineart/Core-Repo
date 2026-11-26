@@ -16,7 +16,7 @@ model that adds an eye cannot leak it into the vector or STL output.
 
 from __future__ import annotations
 
-PROMPT_VERSION = "local-house-v15"
+PROMPT_VERSION = "local-house-v16"
 PORTRAIT_TILE_NAME = "portrait-stroke-tile.png"
 
 PORTRAIT_STYLE = """Redraw image 1, the customer photograph, as a bold minimalist black-and-white line illustration.
@@ -73,6 +73,58 @@ PORTRAIT_FRAMING = ("Do not zoom out, add body that is not visible, "
                     "or change the pose.")
 
 BODY_VISIBLE = """Draw every visible part of the person inside the frame: the complete head, neck, shoulders, arms, hands and torso as far as they are visible. Never stop the drawing at the shoulders and never drop an arm, a hand or a crossed-arm pose that is in the photograph. The garment must close around the body; do not leave the neck floating above an empty shirt."""
+
+
+COACHING = {
+    "garment_interior": ("Folds, creases, seams and texture were drawn on a garment. "
+                         "Each garment surface must be completely empty."),
+    "garment_outline": ("A garment was not closed: draw its full outer contour, neckline, "
+                        "collar, sleeves, cuffs and hem, and the opening between layers."),
+    "garment_incomplete": ("Part of the clothing is missing. Outline every garment fully."),
+    "thin_lines": ("The line is too thin. Use one bold, confident stroke of even weight."),
+    "dashed": ("Some contours are broken into dashes. Every contour must be one unbroken line."),
+    "incomplete": ("Parts of the subject have no outline. Close every visible contour; do not "
+                   "stop a line half way."),
+    "floaters": ("There are floating fragments and stray marks. Remove every line that does "
+                 "not belong to a contour."),
+    "background_lines": ("The background and foreground contain lines. Remove all scenery."),
+    "invented": ("Something was drawn that is not in the photograph. Draw only what is visible."),
+    "missing_parts": ("A visible part of the subject was left out. Draw it."),
+    "grey_ink": ("Use pure black lines on pure white paper, no grey shading."),
+    # Names reported by the local vision check (core.local_ai.vision.QUESTIONS).
+    "complete": ("Parts of the subject have no outline. Close every visible contour; do "
+                 "not stop a line half way."),
+    "contours_match": ("The outlines do not follow the photograph. Redraw the contours at "
+                       "their photographed positions."),
+    "clothing_outlined": ("A garment was not outlined completely: draw its full outer "
+                          "contour, neckline, collar, sleeves, cuffs and hem, and the "
+                          "opening between layers."),
+    "clothing_empty": ("Folds, creases, seams and texture were drawn on a garment. Each "
+                       "garment surface must be completely empty."),
+    "background_noise": ("The background and foreground contain lines. Remove all scenery."),
+}
+
+
+def coach_prompt(base: str, codes) -> str:
+    """Add targeted repair instructions for the problems a check found.
+
+    Only the specific failure modes are added, so a good drawing is not
+    pushed away from the house style by generic "improve" wording.
+    """
+    lines: list[str] = []
+    for code in codes or ():
+        text = COACHING.get(str(code))
+        if text and text not in lines:
+            lines.append(text)
+    if not lines:
+        return base
+    if len(lines) > 4:
+        lines = lines[:4]
+    addendum = "Correct these specific mistakes in this attempt:\n- " + "\n- ".join(lines)
+    closing = "Return the illustration only."
+    if closing in base:
+        return base.replace(closing, addendum + "\n\n" + closing)
+    return base + "\n\n" + addendum
 
 
 def build_prompt(style_reference_count: int = 3, people_count: int = 0,
