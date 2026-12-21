@@ -1,0 +1,60 @@
+{
+  "source": "tests/real/artistic/dog/ai_illustration.png",
+  "mode": "balanced",
+  "engine": "planar extrusion + solid foot",
+  "width_mm": 100.0,
+  "height_mm": 123.28,
+  "depth_mm": 12.0,
+  "plate_mm": 3.0,
+  "line_mm": 1.8,
+  "line_widths_mm": [
+    1.8,
+    1.6,
+    1.8
+  ],
+  "base_mm": [
+    59.29,
+    7.0,
+    12.0
+  ],
+  "base_x_mm": 0.0,
+  "strokes_in": 85,
+  "strokes_out": 21,
+  "connectors": 1,
+  "longest_connector_mm": 0.6,
+  "dropped_islands": 5,
+  "triangles": 2460,
+  "watertight": true,
+  "volume": true,
+  "winding_consistent": true,
+  "components": 1,
+  "volume_mm3": 12282.9,
+  "footprint_mm2": 798.1,
+  "sections": {
+    "20pct": 1,
+    "50pct": 2,
+    "80pct": 2
+  },
+  "bounds": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      100.0,
+      12.0,
+      123.28
+    ]
+  ],
+  "duration_s": 0.1,
+  "warnings": [
+    "13 duplicate line(s) merged.",
+    "51 tiny mark(s) removed.",
+    "1 tiny end loop(s) removed.",
+    "5 isolated detail(s) were dropped instead of bridged with a long bar.",
+    "1 visible connector(s), longest 0.6 mm.",
+    "Lines are 1.8 mm wide; 2.0 mm or more is stiffer in the hand."
+  ],
+  "validation": "Watertight \u00b7 1 component \u00b7 printable"
+}

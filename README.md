@@ -90,9 +90,10 @@ photograph. The AI illustration engine was running when they were taken.
 
 ![Line sculpture previews from the real test set](docs/images/results.png)
 
-The test set includes a single person with a dog, a couple, a family of six
-and a shirt. Each folder under [`tests/real/artistic`](tests/real/artistic)
-holds the original photo, the illustration, previews, the STL and a report.
+The test set includes a woman with her dog, a dog portrait and a couple.
+Each folder under [`tests/real/artistic`](tests/real/artistic) holds the
+original photo, the line art, previews and the report. The test photos are
+freely licensed images from Wikimedia Commons (see [CREDITS.md](CREDITS.md)).
 A 100 mm model (87 mm high) was sliced with Bambu Studio for a Bambu Lab P1S
 and printed successfully.
 

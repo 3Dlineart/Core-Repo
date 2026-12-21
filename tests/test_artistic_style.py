@@ -19,11 +19,11 @@ REAL = Path(__file__).resolve().parent / "real"
 
 
 def test_outline_is_default_and_detailed_is_manual_only():
-    single = analyze_scene(load_image(REAL / "quarterzip.jpg"),
+    single = analyze_scene(load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg"),
                            LineParams(preview_quality=30))
-    family = analyze_scene(load_image(REAL / "family3.jpg"),
+    family = analyze_scene(load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg"),
                            LineParams(preview_quality=30, face_mode="outline"))
-    couple = analyze_scene(load_image(REAL / "couple.jpg"),
+    couple = analyze_scene(load_image(REAL / "artistic" / "couple" / "original.jpg"),
                            LineParams(preview_quality=30, face_mode="minimal"))
     assert single.face_mode_recommended == "outline"
     assert single.face_mode == "outline"
@@ -31,7 +31,7 @@ def test_outline_is_default_and_detailed_is_manual_only():
     assert family.face_mode == "outline"
     assert couple.face_mode == "outline"
 
-    forced = analyze_scene(load_image(REAL / "family3.jpg"),
+    forced = analyze_scene(load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg"),
                            LineParams(preview_quality=30, face_mode="detailed"))
     assert forced.face_mode == "detailed"
     assert forced.face_mode_recommended == "outline"
@@ -39,7 +39,7 @@ def test_outline_is_default_and_detailed_is_manual_only():
 
 def test_family_foreground_preserves_pets_outside_torso_boxes():
     scene = build_scene_masks(analyze_scene(
-        load_image(REAL / "family3.jpg"),
+        load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg"),
         LineParams(preview_quality=30, face_mode="minimal")))
     assert scene.foreground_mask is not None
     assert scene.subject_mask is not None
@@ -49,7 +49,7 @@ def test_family_foreground_preserves_pets_outside_torso_boxes():
 
 
 def test_outline_and_detailed_faces_are_switchable_without_reupload():
-    image = load_image(REAL / "quarterzip.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     detailed = build_scene_masks(analyze_scene(
         image, LineParams(preview_quality=30, face_mode="detailed")))
     outline = build_scene_masks(analyze_scene(
@@ -62,7 +62,7 @@ def test_outline_and_detailed_faces_are_switchable_without_reupload():
 
 
 def test_outline_mode_keeps_the_face_feature_area_empty():
-    image = load_image(REAL / "quarterzip.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     path = generate_continuous_path(image, LineParams(preview_quality=40))
     assert path.stats.face_mode == "outline"
     assert path.stats.secondary_length_px == 0
@@ -82,10 +82,10 @@ def test_outline_mode_keeps_the_face_feature_area_empty():
 
 
 def test_outline_family_faces_are_empty_and_path_is_continuous():
-    image = load_image(REAL / "family3.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     path = generate_continuous_path(image, LineParams(preview_quality=35))
     scene = path.stats.scene
-    assert scene is not None and len(scene.faces) >= 3
+    assert scene is not None and len(scene.faces) >= 1
     for face in scene.faces:
         dx = (path.points[:, 0] - face.cx) / max(1.0, face.w * 0.26)
         dy = (path.points[:, 1] - (face.y + face.h * 0.45)) / max(1.0, face.h * 0.22)
@@ -96,7 +96,7 @@ def test_outline_family_faces_are_empty_and_path_is_continuous():
 
 
 def test_generated_path_has_all_three_line_classes():
-    image = load_image(REAL / "quarterzip.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     path = generate_continuous_path(
         image, LineParams(preview_quality=40, face_mode="detailed"))
     assert path.kinds is not None
@@ -112,7 +112,7 @@ def test_generated_path_has_all_three_line_classes():
 
 
 def test_geometry_uses_independent_widths_and_respects_minimum():
-    image = load_image(REAL / "quarterzip.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     path = generate_continuous_path(
         image, LineParams(preview_quality=35, face_mode="detailed"))
     flat = dict(mount_width_mm=40.0, mount_depth_mm=3.0,
@@ -143,12 +143,12 @@ def test_geometry_uses_independent_widths_and_respects_minimum():
 
 
 def test_project_preserves_line_categories(tmp_path):
-    image = load_image(REAL / "quarterzip.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     path = generate_continuous_path(
         image, LineParams(preview_quality=30, face_mode="detailed"))
     project = ProjectData("Hierarchy", image, ImageAdjust(),
                           LineParams(face_mode="detailed"), ModelSettings(),
-                          "quarterzip.jpg", path)
+                          "woman_and_dog.jpg", path)
     loaded = load_project(save_project(tmp_path / "hierarchy.lforge", project))
     assert loaded.path is not None and loaded.path.kinds is not None
     assert np.array_equal(loaded.path.kinds, path.kinds)

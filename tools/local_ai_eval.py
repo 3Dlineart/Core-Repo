@@ -30,7 +30,9 @@ from core.settings import LineParams, ModelSettings
 from core.stl_exporter import export_stl
 from core.svg_exporter import export_svg
 
-PHOTOS = ("shirt.jpg", "couple.jpg", "family6.jpg")
+PHOTOS = (("artistic/woman_and_dog/original.jpg", "woman_and_dog"),
+          ("artistic/dog/original.jpg", "dog"),
+          ("artistic/couple/original.jpg", "couple"))
 OUT = ROOT / "tests" / "real" / "comparisons" / "local_ai"
 
 
@@ -75,8 +77,9 @@ def main() -> int:
         "precision": status.precision,
         "photos": [],
     }
-    for name in PHOTOS:
-        source = ROOT / "tests" / "real" / name
+    for rel, tag in PHOTOS:
+        name = tag
+        source = ROOT / "tests" / "real" / rel
         if not source.exists():
             print(f"missing {source}")
             continue
@@ -94,7 +97,7 @@ def main() -> int:
             report["photos"].append({"photo": name, "error": str(exc)})
             continue
 
-        stem = Path(name).stem
+        stem = tag
         illustration_path = OUT / f"{stem}_illustration.png"
         cv2.imwrite(str(illustration_path), generated.image)
         cv2.imwrite(str(OUT / f"{stem}_proof.png"),

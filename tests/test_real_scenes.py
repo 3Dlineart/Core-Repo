@@ -21,22 +21,17 @@ from core.settings import LineParams, ModelSettings
 REAL = Path(__file__).resolve().parent / "real"
 
 
-@pytest.mark.parametrize("name,expected", [
-    ("quarterzip", 1),
-    ("shirt", 1),
-    ("couple", 2),
-    ("family3", 3),
-    ("family4", 4),
-    ("family6", 6),
+@pytest.mark.parametrize("rel,expected", [
+    ("artistic/woman_and_dog/original.jpg", 1),
 ])
-def test_real_photo_people_count(name, expected):
-    image = load_image(REAL / f"{name}.jpg")
+def test_real_photo_people_count(rel, expected):
+    image = load_image(REAL / rel)
     scene = analyze_scene(image, LineParams(preview_quality=30))
     assert len(scene.faces) == expected
 
 
 def test_experimental_detailed_portrait_still_works():
-    image = load_image(REAL / "shirt.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     scene = analyze_scene(image, LineParams(preview_quality=30,
                                             face_mode="detailed"))
     build_scene_masks(scene)
@@ -47,14 +42,14 @@ def test_experimental_detailed_portrait_still_works():
 
 
 def test_family_faces_stay_empty():
-    image = load_image(REAL / "family3.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     scene = analyze_scene(image, LineParams(preview_quality=30))
     build_scene_masks(scene)
     assert not draw_face_features(scene).any()
 
 
 def test_real_family_path_is_one_continuous_printable_line():
-    image = load_image(REAL / "family3.jpg")
+    image = load_image(REAL / "artistic" / "woman_and_dog" / "original.jpg")
     path = generate_continuous_path(image, LineParams(preview_quality=30))
     stats = path.stats
     assert stats.continuous

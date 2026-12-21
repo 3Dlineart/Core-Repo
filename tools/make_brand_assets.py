@@ -121,9 +121,9 @@ def build_banner() -> None:
     start_x = 700
     top = 86
     sources = [
-        (ART / "selfie_woman_dog" / "original.png", "Photograph"),
-        (ART / "selfie_woman_dog" / "ai_illustration.png", "Line art"),
-        (ART / "selfie_woman_dog" / "planar_balanced" / "preview.png", "3D preview"),
+        (ART / "woman_and_dog" / "original.jpg", "Photograph"),
+        (ART / "woman_and_dog" / "ai_illustration.png", "Line art"),
+        (ART / "woman_and_dog" / "planar_balanced" / "preview.png", "3D preview"),
     ]
     captions = []
     for i, (src, caption) in enumerate(sources):
@@ -139,7 +139,7 @@ def build_banner() -> None:
         ax = start_x + (i + 1) * panel_w + i * gap + gap // 2
         draw.text((ax, top + panel_h // 2), "\u2192", font=font(FONT_REG, 18), fill=ACCENT,
                   anchor="mm")
-    draw.text((w - 24, h - 28), "Real LineForge output \u00b7 selfie with dog \u00b7 100 mm",
+    draw.text((w - 24, h - 28), "Real LineForge output \u00b7 woman and dog \u00b7 100 mm",
               font=font(FONT_REG, 12), fill=MUTED, anchor="rm")
 
     canvas.save(DOCS / "banner.png")
@@ -156,15 +156,15 @@ def build_showcase() -> None:
     draw = ImageDraw.Draw(canvas)
     draw.text((margin, 22), "From photograph to printable line sculpture",
               font=font(FONT_SEMI, 26), fill=TEXT)
-    draw.text((w - margin, 30), "Real test output \u00b7 selfie with dog \u00b7 100 mm",
+    draw.text((w - margin, 30), "Real test output \u00b7 woman and dog \u00b7 100 mm",
               font=font(FONT_REG, 14), fill=MUTED, anchor="ra")
 
     panels = [
-        (ART / "selfie_woman_dog" / "original.png", "1 \u00b7 Photograph"),
-        (ART / "selfie_woman_dog" / "ai_illustration.png", "2 \u00b7 Line art"),
-        (ART / "selfie_woman_dog" / "planar_balanced" / "preview_2d.png",
+        (ART / "woman_and_dog" / "original.jpg", "1 \u00b7 Photograph"),
+        (ART / "woman_and_dog" / "ai_illustration.png", "2 \u00b7 Line art"),
+        (ART / "woman_and_dog" / "planar_balanced" / "preview_2d.png",
          "3 \u00b7 Final 2D / STL cross-section"),
-        (ART / "selfie_woman_dog" / "planar_balanced" / "preview.png",
+        (ART / "woman_and_dog" / "planar_balanced" / "preview.png",
          "4 \u00b7 3D print preview"),
     ]
     for i, (src, caption) in enumerate(panels):
@@ -176,12 +176,12 @@ def build_showcase() -> None:
 
 
 def build_results() -> None:
-    names = [("dog", "Dog"), ("couple", "Couple"), ("family6", "Family"),
-             ("shirt", "Shirt")]
+    names = [("woman_and_dog", "Woman and dog"), ("dog", "Dog"),
+             ("couple", "Couple")]
     cell, gap = 300, 24
     caption_h = 34
     margin, top = 32, 66
-    w = margin * 2 + cell * 4 + gap * 3
+    w = margin * 2 + cell * len(names) + gap * (len(names) - 1)
     h = top + cell + caption_h + 28
     canvas = Image.new("RGB", (w, h), BG)
     draw = ImageDraw.Draw(canvas)

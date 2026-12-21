@@ -15,8 +15,8 @@ from core.image_processing import load_image
 from core.settings import LineParams
 
 OUT = ROOT / "tests/real/comparisons/local_ai"
-for name in ("shirt", "couple", "family6"):
-    photo = load_image(ROOT / f"tests/real/{name}.jpg")
+for name in ("woman_and_dog", "dog", "couple"):
+    photo = load_image(ROOT / f"tests/real/artistic/{name}/original.jpg")
     print("=== ", name, flush=True)
     path = generate_continuous_path(
         photo, LineParams(), progress=lambda p, m: print(p, m, flush=True),

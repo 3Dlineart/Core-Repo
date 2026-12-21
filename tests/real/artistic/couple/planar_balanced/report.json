@@ -1,0 +1,58 @@
+{
+  "source": "tests/real/artistic/couple/ai_illustration.png",
+  "mode": "balanced",
+  "engine": "planar extrusion + solid foot",
+  "width_mm": 100.0,
+  "height_mm": 176.08,
+  "depth_mm": 12.0,
+  "plate_mm": 3.0,
+  "line_mm": 1.8,
+  "line_widths_mm": [
+    1.8,
+    1.6,
+    1.8
+  ],
+  "base_mm": [
+    71.37,
+    7.0,
+    12.0
+  ],
+  "base_x_mm": 21.91,
+  "strokes_in": 110,
+  "strokes_out": 24,
+  "connectors": 2,
+  "longest_connector_mm": 0.91,
+  "dropped_islands": 0,
+  "triangles": 4448,
+  "watertight": true,
+  "volume": true,
+  "winding_consistent": true,
+  "components": 1,
+  "volume_mm3": 13700.3,
+  "footprint_mm2": 2606.3,
+  "sections": {
+    "20pct": 6,
+    "50pct": 8,
+    "80pct": 3
+  },
+  "bounds": [
+    [
+      0.0,
+      0.0,
+      0.0
+    ],
+    [
+      100.0,
+      12.0,
+      176.08
+    ]
+  ],
+  "duration_s": 0.3,
+  "warnings": [
+    "18 duplicate line(s) merged.",
+    "60 tiny mark(s) removed.",
+    "2 visible connector(s), longest 0.9 mm.",
+    "Lines are 1.8 mm wide; 2.0 mm or more is stiffer in the hand."
+  ],
+  "validation": "Watertight \u00b7 1 component \u00b7 printable"
+}
