@@ -65,7 +65,8 @@ jobs:
 
       - name: Check the setup executable starts
         run: |
-          .\dist\LineForge-Setup-x64.exe --check --json setup-check.json
+          $proc = Start-Process -FilePath .\dist\LineForge-Setup-x64.exe -ArgumentList "--check","--json","setup-check.json" -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "installer check failed with exit code $($proc.ExitCode)" }
           Get-Content setup-check.json
 
       - name: Write checksum
