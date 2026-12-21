@@ -118,7 +118,10 @@ def _extrude(poly: Polygon, depth_mm: float):
     rings = [np.asarray(poly.exterior.coords, dtype=np.float64)[:-1]]
     rings += [np.asarray(r.coords, dtype=np.float64)[:-1]
               for r in poly.interiors]
-    section = manifold3d.CrossSection(rings, manifold3d.FillRule.EvenOdd)
+    _fr = getattr(manifold3d, "FillRule", None)
+    _eo = getattr(_fr, "EvenOdd", None) if _fr is not None else None
+    section = (manifold3d.CrossSection(rings, _eo)
+               if _eo is not None else manifold3d.CrossSection(rings))
     if section.is_empty():
         raise GeometryError("The drawing produced an empty footprint.")
     solid = manifold3d.Manifold.extrude(section, float(depth_mm))

@@ -5,7 +5,7 @@ scipy>=1.11
 networkx>=3.2
 shapely>=2.0
 trimesh>=4.0
-manifold3d>=3.0
+manifold3d>=3.0,<4.0
 mapbox-earcut>=1.0
 pillow>=10.0
 # Windows CUDA build for NVIDIA GPUs (RTX 50 series needs cu128+).

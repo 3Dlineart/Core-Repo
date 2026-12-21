@@ -122,7 +122,10 @@ def _manifold_solid(poly, depth_mm: float):
         rings += [np.asarray(r.coords, dtype=np.float64)[:-1] for r in poly.interiors]
         if not rings or len(rings[0]) < 3:
             return None
-        section = manifold3d.CrossSection(rings, manifold3d.FillRule.EvenOdd)
+        _fr = getattr(manifold3d, "FillRule", None)
+        _eo = getattr(_fr, "EvenOdd", None) if _fr is not None else None
+        section = (manifold3d.CrossSection(rings, _eo)
+                   if _eo is not None else manifold3d.CrossSection(rings))
         if section.is_empty():
             return None
         solid = manifold3d.Manifold.extrude(section, float(depth_mm))
@@ -139,6 +142,15 @@ def _solid_to_mesh(solid) -> trimesh.Trimesh | None:
         verts = np.asarray(raw.vert_properties, dtype=np.float64)[:, :3]
         faces = np.asarray(raw.tri_verts, dtype=np.int64)
         mesh = trimesh.Trimesh(vertices=verts, faces=faces, process=True)
+        # Drop zero-area triangles that occasionally appear from the mesher;
+        # they never contribute to the volume and break the validation audit.
+        try:
+            keep = mesh.nondegenerate_faces
+            if not keep.all():
+                mesh.update_faces(keep)
+                mesh.remove_unreferenced_vertices()
+        except Exception:  # noqa: BLE001
+            pass
         if len(mesh.faces) == 0:
             return None
         return mesh
@@ -160,6 +172,13 @@ def _extrude_polygon(poly, depth_mm: float) -> trimesh.Trimesh:
         raise GeometryError(f"Triangulation failed: {exc}") from exc
     if mesh is None or len(mesh.faces) == 0:
         raise GeometryError("Extrusion produced no faces.")
+    try:
+        keep = mesh.nondegenerate_faces
+        if not keep.all():
+            mesh.update_faces(keep)
+            mesh.remove_unreferenced_vertices()
+    except Exception:  # noqa: BLE001
+        pass
     mesh.apply_translation([0.0, 0.0, -depth_mm / 2.0])
     return mesh
 
@@ -380,6 +399,14 @@ def build_model(line: LinePath, settings: ModelSettings,
         mesh.fix_normals()
     except Exception:  # noqa: BLE001
         pass
+    try:
+        keep = mesh.nondegenerate_faces
+        if not keep.all():
+            mesh.update_faces(keep)
+            mesh.remove_unreferenced_vertices()
+    except Exception:  # noqa: BLE001
+        pass
+
 
     progress(86, "Validating the mesh…")
     validation = validate_mesh(mesh)
