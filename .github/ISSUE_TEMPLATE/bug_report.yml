@@ -1,0 +1,61 @@
+name: Bug report
+description: Report something that does not work as expected
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve LineForge. For security problems, do not open a public issue: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: LineForge version
+      description: Top bar > About. Include "rc" when it is a pre-release.
+      placeholder: "2.0.0-rc.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install LineForge?
+      options:
+        - Windows installer (LineForge-Setup-x64.exe)
+        - start.bat from source
+        - Manual developer setup
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Import ...
+        2. Select ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log lines
+      description: Relevant lines from %APPDATA%\LineForge\lineforge.log (remove personal paths or data if you prefer).
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Windows version, GPU and VRAM
+      placeholder: "Windows 11 24H2, NVIDIA RTX 4060 Ti 16 GB"
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or sample image
+      description: Drag images here if they help and you are allowed to share them.

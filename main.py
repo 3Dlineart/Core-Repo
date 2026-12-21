@@ -33,7 +33,14 @@ def _setup_logging() -> Path:
 
 
 def _make_icon() -> QIcon:
-    """Draw the LineForge mark at several sizes, no external asset needed."""
+    """Load the shipped LineForge icon; fall back to a painted mark."""
+    from core.assets import resource_path
+
+    icon_file = resource_path("assets", "icon.ico")
+    if icon_file.exists():
+        icon = QIcon(str(icon_file))
+        if not icon.isNull():
+            return icon
     icon = QIcon()
     for size in (32, 64, 128, 256):
         pix = QPixmap(size, size)
@@ -82,7 +89,8 @@ def main() -> int:
     sys.excepthook = _excepthook
     QApplication.setApplicationName("LineForge")
     QApplication.setOrganizationName("LineForge")
-    QApplication.setApplicationVersion("2.0.0")
+    from core import __version__ as app_version
+    QApplication.setApplicationVersion(app_version)
 
     app = QApplication(sys.argv)
     app.setStyleSheet(theme.STYLESHEET)
@@ -128,6 +136,7 @@ def _probe() -> int:
 
     checks = {
         "entry": str(app_entry() or ""),
+        "icon": resource_path("assets", "icon.ico").exists(),
         "yunet": resource_path("assets", "models",
                                "face_detection_yunet_2023mar.onnx").exists(),
         "presets": resource_path("presets").exists(),

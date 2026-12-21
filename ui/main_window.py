@@ -58,7 +58,7 @@ from core.workers import (
 from . import theme
 from .ai_dialogs import AISettingsDialog
 from .canvas import PreviewCanvas
-from .dialogs import CropDialog, ExportDialog, SavePresetDialog
+from .dialogs import AboutDialog, CropDialog, ExportDialog, SavePresetDialog
 from .viewer3d import ModelViewer
 from .widgets import (
     BrandHeader,
@@ -273,6 +273,7 @@ class MainWindow(QMainWindow):
         self.export_svg_button.setToolTip("Export the black-on-white continuous SVG")
         self.export_svg_button.clicked.connect(self.export_svg_file)
         layout.addWidget(self.export_svg_button)
+        top_button("About", self.open_about, "About LineForge, version and links")
         return bar
 
     def _scroll_sidebar(self, width: int) -> QScrollArea:
@@ -2309,6 +2310,9 @@ class MainWindow(QMainWindow):
             self._status(f"STL exported · {dialog.exported_path}")
         else:
             self._status("Export cancelled.")
+
+    def open_about(self) -> None:
+        AboutDialog(self).exec()
 
     def export_svg_file(self) -> None:
         if self.line_path is None:

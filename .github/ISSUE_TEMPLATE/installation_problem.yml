@@ -1,0 +1,60 @@
+name: Installation problem
+description: The setup executable, start.bat or first launch does not work
+title: "[Install] "
+labels: ["installation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The setup window shows each step. The download log is in
+        `%APPDATA%\LineForge\installer_download.log`.
+  - type: dropdown
+    id: method
+    attributes:
+      label: Installation method
+      options:
+        - Windows installer (LineForge-Setup-x64.exe)
+        - start.bat from source
+        - Manual developer setup
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: At which step does it fail?
+      placeholder: "Step 4 of 7 - Checking packages, or 'start.bat closes immediately'"
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: Exact error message
+      description: Copy the error shown in the setup window or terminal.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Last lines of the log
+      description: From installer_download.log or lineforge.log.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Windows version, Python version (if any)
+      placeholder: "Windows 11 24H2, no Python installed"
+  - type: input
+    id: disk
+    attributes:
+      label: Free disk space and GPU
+      placeholder: "40 GB free, NVIDIA RTX 3060 12 GB"
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I tried running setup again (it resumes finished steps).
+          required: true
+        - label: I read docs/installation.md and docs/troubleshooting.md.
+          required: true

@@ -1,0 +1,65 @@
+name: AI generation problem
+description: The drawing, the AI model or the 3D result is wrong or poor
+title: "[Generation] "
+labels: ["ai", "generation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Automated tests check geometry and formats, not artistic quality. A clear
+        description and (if possible) the image help a lot. Only share photos you
+        are allowed to publish.
+  - type: dropdown
+    id: engine
+    attributes:
+      label: Engine
+      options:
+        - Hybrid (photo) - default
+        - AI illustration (FLUX.2 [klein] 4B)
+        - Classic
+    validations:
+      required: true
+  - type: dropdown
+    id: style
+    attributes:
+      label: Illustration style
+      options:
+        - Minimal
+        - Balanced
+        - Detailed
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong with the result?
+      description: For example missing lines, invented lines, merged people, wrong face, broken 3D model.
+    validations:
+      required: true
+  - type: input
+    id: settings
+    attributes:
+      label: Width, model depth, line thickness
+      placeholder: "100 mm, 3.0 mm depth, 0.9 mm thickness"
+  - type: textarea
+    id: image
+    attributes:
+      label: Input image and screenshot
+      description: Drag the photo (only if you may share it) and a screenshot of the app here.
+  - type: input
+    id: hardware
+    attributes:
+      label: GPU, VRAM and RAM
+      placeholder: "RTX 4060 Ti 16 GB, 16 GB RAM"
+  - type: textarea
+    id: log
+    attributes:
+      label: Relevant log lines
+      description: From %APPDATA%\LineForge\lineforge.log.
+      render: text
+  - type: textarea
+    id: tried
+    attributes:
+      label: What did you already try?
+      description: Other engine, another style, Erase, Regenerate line art, another width.

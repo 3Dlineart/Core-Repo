@@ -1,0 +1,47 @@
+name: Feature request
+description: Suggest an improvement or a new capability
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for sharing an idea. Please describe the problem first, then the solution.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: What are you trying to do, and what makes it hard today?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: How should LineForge behave? Sketches or examples are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you tried
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Line art engine (Hybrid)
+        - AI illustration engine
+        - Classic engine
+        - 3D sculpture / STL
+        - 2D or 3D preview
+        - Interface
+        - Installer / packaging
+        - Documentation
+        - Other
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I searched existing issues and discussions and did not find this idea.
+          required: true

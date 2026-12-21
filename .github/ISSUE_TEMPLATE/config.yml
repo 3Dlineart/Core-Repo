@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/3Dlineart/Core-Repo/discussions
+    about: Ask a question or discuss an idea with the community.
+  - name: Installation guide
+    url: https://github.com/3Dlineart/Core-Repo/blob/main/docs/installation.md
+    about: Install LineForge on Windows.
+  - name: Troubleshooting
+    url: https://github.com/3Dlineart/Core-Repo/blob/main/docs/troubleshooting.md
+    about: Common problems and fixes.

@@ -1,0 +1,21 @@
+# Test and CI dependencies (CPU PyTorch is installed separately in CI).
+PySide6-Essentials>=6.6
+opencv-python-headless>=4.9
+numpy>=1.26
+scipy>=1.11
+networkx>=3.2
+shapely>=2.0
+trimesh>=4.0
+manifold3d>=3.0
+mapbox-earcut>=1.0
+pillow>=10.0
+diffusers>=0.43
+transformers>=4.57
+accelerate>=1.10
+safetensors>=0.5
+bitsandbytes>=0.50
+huggingface_hub>=0.34
+hf_xet>=0.1
+segment-anything-py>=1.0
+pytest>=8.0
+scikit-image>=0.24

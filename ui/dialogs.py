@@ -13,6 +13,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPen,
+    QPixmap,
 )
 from PySide6.QtWidgets import (
     QDialog,
@@ -404,3 +405,87 @@ class SavePresetDialog(QDialog):
 
     def values(self) -> tuple[str, str]:
         return self.name_edit.text().strip(), self.description_edit.text().strip()
+
+
+REPOSITORY_URL = "https://github.com/3Dlineart/Core-Repo"
+
+
+class AboutDialog(QDialog):
+    """Compact about window with version, links and licence information."""
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        from core import __version__
+        from core.assets import resource_path
+
+        self.setWindowTitle("About LineForge")
+        self.setModal(True)
+        self.setFixedWidth(460)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 22, 24, 20)
+        layout.setSpacing(10)
+
+        head = QHBoxLayout()
+        head.setSpacing(14)
+        logo = QLabel()
+        icon_path = resource_path("assets", "icon.png")
+        if icon_path.exists():
+            pixmap = QPixmap(str(icon_path))
+            if not pixmap.isNull():
+                logo.setPixmap(pixmap.scaled(64, 64, Qt.KeepAspectRatio,
+                                             Qt.SmoothTransformation))
+        head.addWidget(logo)
+        names = QVBoxLayout()
+        names.setSpacing(2)
+        title = QLabel("LineForge")
+        title.setObjectName("dialogTitle")
+        names.addWidget(title)
+        version = QLabel(f"Version {__version__}")
+        version.setObjectName("hint")
+        names.addWidget(version)
+        head.addLayout(names)
+        head.addStretch(1)
+        layout.addLayout(head)
+
+        tagline = QLabel("Turn any photograph into a 3D-printable line sculpture.")
+        tagline.setWordWrap(True)
+        layout.addWidget(tagline)
+        body = QLabel(
+            "LineForge converts a photograph into clean line art and a watertight, "
+            "printable STL model. Three engines are built in: Hybrid (photo-derived, "
+            "default), AI illustration (local FLUX.2 [klein] 4B) and Classic. "
+            "Everything runs on this computer \u2014 no account, no API key, no cloud.")
+        body.setObjectName("hint")
+        body.setWordWrap(True)
+        layout.addWidget(body)
+        layout.addWidget(Divider())
+
+        links = QHBoxLayout()
+        links.setSpacing(6)
+        for label, url in (
+            ("GitHub", REPOSITORY_URL),
+            ("Releases", f"{REPOSITORY_URL}/releases"),
+            ("Docs", f"{REPOSITORY_URL}/tree/main/docs"),
+            ("Issues", f"{REPOSITORY_URL}/issues"),
+        ):
+            button = make_button(label)
+            button.setToolTip(url)
+            button.clicked.connect(
+                lambda _checked=False, target=url: QDesktopServices.openUrl(QUrl(target)))
+            links.addWidget(button)
+        links.addStretch(1)
+        layout.addLayout(links)
+
+        licence = QLabel(
+            "Apache License 2.0. Third-party models (FLUX.2 [klein], SAM, SegFormer, "
+            "YuNet) keep their own licences \u2014 see CREDITS.md in the repository.")
+        licence.setObjectName("hint")
+        licence.setWordWrap(True)
+        layout.addWidget(licence)
+
+        row = QHBoxLayout()
+        row.addStretch(1)
+        close = make_button("Close", "accent")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        layout.addLayout(row)

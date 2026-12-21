@@ -3,4 +3,4 @@
 The package is deliberately UI-independent so every stage can be tested headless.
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0-rc.1"
