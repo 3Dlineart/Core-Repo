@@ -32,6 +32,9 @@ def test_window_end_to_end(qapp, samples, tmp_path):
     window.resize(1280, 820)
     window.show()
     window.params.preview_quality = 40
+    # This test exercises the classic continuous-line engine explicitly; the
+    # app's default engine is the photo-derived hybrid renderer.
+    window.params.render_mode = "classic"
     window.import_image(str(image_path))
 
     assert _wait_for(qapp, lambda: window.model_result is not None)
@@ -135,6 +138,36 @@ def test_window_end_to_end(qapp, samples, tmp_path):
 
     window.dirty = False
     window.close()
+    qapp.processEvents()
+
+
+def test_canvas_erase_maps_to_illustration(qapp):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtGui import QImage
+    from PySide6.QtTest import QTest
+    from ui.canvas import PreviewCanvas
+
+    canvas = PreviewCanvas()
+    canvas.resize(900, 700)
+    canvas.show()
+    image = QImage(576, 768, QImage.Format_RGB888)
+    image.fill(Qt.white)
+    canvas.set_image(image)
+    canvas.set_erase_mode(True)
+    got = []
+    canvas.eraseRequested.connect(lambda points, radius: got.append((points, radius)))
+    # The sheet is centred, so the widget centre is the illustration centre.
+    QTest.mousePress(canvas, Qt.LeftButton, pos=QPoint(450, 350))
+    QTest.mouseRelease(canvas, Qt.LeftButton, pos=QPoint(450, 350))
+    qapp.processEvents()
+    assert got
+    points, radius = got[0]
+    assert len(points) == 1
+    assert points[0].x() == pytest.approx(288, abs=2)
+    assert points[0].y() == pytest.approx(384, abs=2)
+    assert radius == 11
+    canvas.set_erase_mode(False)
+    canvas.close()
     qapp.processEvents()
 
 

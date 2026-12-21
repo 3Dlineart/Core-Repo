@@ -94,7 +94,9 @@ def inspect_stl(path: str | Path) -> dict:
             )
     mesh = trimesh.load_mesh(str(path), file_type="stl", process=True)
     validation = validate_mesh(mesh)
-    dims = tuple(float(v) for v in (mesh.bounds[1] - mesh.bounds[0]))
+    extents = tuple(float(v) for v in (mesh.bounds[1] - mesh.bounds[0]))
+    # The file is print-oriented (Z up); report width, height, depth.
+    dims = (extents[0], extents[2], extents[1])
     return {
         "path": str(path),
         "header": header.rstrip(b" \x00").decode("ascii", errors="replace"),
@@ -106,9 +108,29 @@ def inspect_stl(path: str | Path) -> dict:
     }
 
 
+def _print_orientation(mesh: trimesh.Trimesh) -> trimesh.Trimesh:
+    """Stand the model on the build plate: base on z=0, height along +Z.
+
+    The app and the 3D viewer work with Y up.  Every slicer works with Z up,
+    so an unrotated file opens lying on its back.  The export therefore writes
+    the sculpture upright, with its front towards -Y (the slicer's front view).
+    """
+    upright = mesh.copy()
+    # +90° around X maps the app's +Y (up) onto the slicer's +Z (up).  The
+    # opposite sign turns the sculpture upside down and stands it on the top
+    # of its head, with the foot in the air.
+    upright.apply_transform(trimesh.transformations.rotation_matrix(
+        np.pi / 2.0, [1.0, 0.0, 0.0]))
+    # Base on the bed and fully in the positive quadrant: a model that spans
+    # negative Y starts outside the slicer's build plate.
+    low = upright.bounds[0]
+    upright.apply_translation([-float(low[0]), -float(low[1]), -float(low[2])])
+    return upright
+
+
 def export_stl(mesh: trimesh.Trimesh, path: str | Path,
                allow_invalid: bool = False) -> ExportResult:
-    """Validate then write a binary STL in millimetres.
+    """Validate then write a binary STL in millimetres, upright for printing.
 
     Invalid meshes are refused by default so a broken file is never presented as
     a successful export. ``allow_invalid`` exists for diagnostics only.
@@ -126,16 +148,20 @@ def export_stl(mesh: trimesh.Trimesh, path: str | Path,
         detail = " · ".join(validation.issues) if validation.issues else validation.summary
         raise STLExportError(f"Mesh failed validation: {detail}. Export blocked.")
 
-    size = _write_binary_stl(mesh, path)
+    print_mesh = _print_orientation(mesh)
+    size = _write_binary_stl(print_mesh, path)
 
     # Read the file back with a completely fresh loader.
     reopened = trimesh.load_mesh(str(path), file_type="stl", process=True)
-    if len(reopened.faces) != len(mesh.faces):
+    if len(reopened.faces) != len(print_mesh.faces):
         raise STLExportError("STL read-back found a different triangle count.")
     dims = tuple(float(v) for v in (reopened.bounds[1] - reopened.bounds[0]))
-    source_dims = tuple(float(v) for v in (mesh.bounds[1] - mesh.bounds[0]))
+    source_dims = tuple(float(v) for v in
+                        (print_mesh.bounds[1] - print_mesh.bounds[0]))
     if any(abs(a - b) > 0.05 for a, b in zip(dims, source_dims)):
         raise STLExportError("STL read-back dimensions do not match the model.")
+    # Report in model order (width, height, depth) for the UI.
+    report_dims = (dims[0], dims[2], dims[1])
     return ExportResult(path=path, triangle_count=int(len(mesh.faces)),
                         bytes_written=size, validation=validation,
-                        dimensions=dims)  # type: ignore[arg-type]
+                        dimensions=report_dims)  # type: ignore[arg-type]

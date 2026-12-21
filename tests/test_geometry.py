@@ -7,6 +7,14 @@ from core.geometry_generator import build_model
 from core.settings import ModelSettings
 
 
+def _flat(**overrides) -> ModelSettings:
+    """The classic cutout's historical plate and mounting values."""
+    base = dict(mount_width_mm=40.0, mount_depth_mm=3.0,
+                mount_insertion_mm=4.0)
+    base.update(overrides)
+    return ModelSettings(**base)
+
+
 @pytest.mark.parametrize("subject", ["portrait", "dog", "cat", "house", "object",
                                      "high_contrast", "low_contrast"])
 def test_single_watertight_body(generated, subject):
@@ -36,8 +44,8 @@ def test_physical_dimensions(generated, subject):
 
 def test_mounting_tab_adds_exact_insertion(generated):
     line = generated["portrait"]["path"]
-    with_tab = build_model(line, ModelSettings(mount_tab=True, mount_insertion_mm=4.0))
-    without = build_model(line, ModelSettings(mount_tab=False, mount_insertion_mm=4.0))
+    with_tab = build_model(line, _flat(mount_tab=True, mount_insertion_mm=4.0))
+    without = build_model(line, _flat(mount_tab=False, mount_insertion_mm=4.0))
     assert with_tab.validation.ok and without.validation.ok
     assert with_tab.height_mm - without.height_mm == pytest.approx(4.0, abs=0.08)
     assert with_tab.depth_mm == pytest.approx(3.0, abs=0.01)
@@ -55,8 +63,8 @@ def test_mounting_depth_union_stays_one_body(generated):
 
 def test_line_thickness_changes_volume(generated):
     line = generated["house"]["path"]
-    thin = build_model(line, ModelSettings(thickness_mm=0.8))
-    thick = build_model(line, ModelSettings(thickness_mm=2.4))
+    thin = build_model(line, _flat(thickness_mm=0.8))
+    thick = build_model(line, _flat(thickness_mm=2.4))
     assert thin.validation.ok and thick.validation.ok
     assert thick.validation.volume_mm3 > thin.validation.volume_mm3 * 1.8
     # Width is pinned regardless of stroke thickness.

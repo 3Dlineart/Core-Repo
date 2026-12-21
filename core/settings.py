@@ -69,11 +69,21 @@ class LineParams:
     # bool so older projects keep loading.  Outline is the default: faces are
     # deliberately empty.  Detailed is an optional experimental setting.
     face_mode: str = "outline"           # outline | detailed | legacy aliases
-    # Illustration source.  "ai" redraws the photograph with the free local
-    # FLUX.2 model and traces the returned illustration; "classic" keeps the
-    # original semantic outline engine.  Old projects and presets load as
-    # classic, so behaviour never changes just because the app was upgraded.
-    render_mode: str = "classic"         # ai | classic
+    # Illustration source.  "hybrid" derives the line art directly from the
+    # photograph (no generative model); "ai" redraws the photograph with the
+    # free local FLUX.2 model and traces the returned illustration; "classic"
+    # keeps the original semantic outline engine.  Old projects and presets
+    # load as classic, so behaviour never changes just because the app was
+    # upgraded.
+    render_mode: str = "classic"         # hybrid | ai | classic
+    # Hybrid only: keep the photographic background instead of removing it
+    # with the local subject segmenter.
+    keep_background: bool = False
+    # Illustration style: minimal | balanced | detailed.  This is the primary
+    # artistic control; the numeric sliders only fine-tune it.  Balanced is
+    # the default because it keeps every recognisable form without tracing
+    # texture.
+    line_style: str = "balanced"
     hair_detail: int = 60
     clothing_detail: int = 60
     shadow_suppression: int = 65
@@ -94,11 +104,17 @@ class LineParams:
         if face_mode not in {"outline", "auto", "detailed", "minimal"}:
             face_mode = "outline"
         render_mode = str(raw.pop("render_mode", "classic")).strip().lower()
-        if render_mode not in {"ai", "classic"}:
+        if render_mode not in {"hybrid", "ai", "classic"}:
             render_mode = "classic"
-        obj = cls(**raw, face_mode=face_mode, render_mode=render_mode)
+        keep_background = bool(raw.pop("keep_background", False))
+        line_style = str(raw.pop("line_style", "balanced")).strip().lower()
+        if line_style not in {"minimal", "balanced", "detailed"}:
+            line_style = "balanced"
+        obj = cls(**raw, face_mode=face_mode, render_mode=render_mode,
+                  keep_background=keep_background, line_style=line_style)
         for f in fields(cls):
-            if f.name not in {"face_mode", "render_mode"}:
+            if f.name not in {"face_mode", "render_mode", "keep_background",
+                              "line_style"}:
                 setattr(obj, f.name, int(_clamp(getattr(obj, f.name), 0, 100)))
         return obj
 
@@ -110,18 +126,27 @@ class ModelSettings:
     width_mm: float = 100.0
     height_mm: float = 137.5          # used only when preserve_aspect is False
     preserve_aspect: bool = True
-    # House style: approximately 0.9% of the artwork width.  The former
-    # 1.2 / 0.8 / 0.45 hierarchy made contour jumps and tiny details visibly
-    # hairline-thin; the reference drawings use one confident weight.
-    thickness_mm: float = 0.9
-    secondary_thickness_mm: float = 0.9
-    connecting_thickness_mm: float = 0.8
+    # The planar sculpture uses one confident line weight, 1.8 mm wide and
+    # 3 mm deep, so it survives handling and prints as clean perimeters.
+    # The secondary/connector values stay for compatibility with older
+    # projects; the planar builder keeps every line at or above 1.6 mm.
+    thickness_mm: float = 1.8
+    secondary_thickness_mm: float = 1.6
+    connecting_thickness_mm: float = 1.8
     min_thickness_mm: float = 0.4
     depth_mm: float = 3.0
-    mount_width_mm: float = 40.0
-    mount_depth_mm: float = 3.0
-    mount_insertion_mm: float = 4.0
+    mount_width_mm: float = 46.0
+    mount_depth_mm: float = 12.0
+    mount_insertion_mm: float = 7.0
     mount_tab: bool = True   # alias kept below for older files
+    # Build the AI/hybrid strokes as a planar line sculpture: the drawing
+    # itself with a physical line width, extruded to a slim plate on a real
+    # foot.  Off keeps the old flat cutout for the classic single route.
+    wire_mode: bool = True
+    # How much of the illustration survives into the sculpture:
+    # minimal | balanced | detailed.  "current" keeps every traced stroke
+    # (old output) for comparison only.
+    detail_mode: str = "balanced"
 
     def copy(self) -> "ModelSettings":
         return ModelSettings(**asdict(self))
@@ -140,7 +165,10 @@ class ModelSettings:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "ModelSettings":
         raw = _filtered(cls, data)
-        obj = cls(**raw)
+        detail_mode = str(raw.pop("detail_mode", "balanced")).strip().lower()
+        if detail_mode not in {"minimal", "balanced", "detailed", "current"}:
+            detail_mode = "balanced"
+        obj = cls(**raw, detail_mode=detail_mode)
         obj.width_mm = float(_clamp(obj.width_mm, 20, 200))
         obj.height_mm = float(_clamp(obj.height_mm, 20, 300))
         obj.thickness_mm = float(_clamp(obj.thickness_mm, 0.4, 5.0))
@@ -161,7 +189,7 @@ class ModelSettings:
                                                    obj.min_thickness_mm, 5.0))
         obj.depth_mm = float(_clamp(obj.depth_mm, 1.0, 10.0))
         obj.mount_width_mm = float(_clamp(obj.mount_width_mm, 5.0, 200.0))
-        obj.mount_depth_mm = float(_clamp(obj.mount_depth_mm, 0.5, 10.0))
+        obj.mount_depth_mm = float(_clamp(obj.mount_depth_mm, 0.5, 30.0))
         obj.mount_insertion_mm = float(_clamp(obj.mount_insertion_mm, 0.0, 15.0))
         return obj
 

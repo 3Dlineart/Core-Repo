@@ -58,11 +58,11 @@ def test_main_window_starts_without_a_model_or_key(qapp):
     service = _service()
     window = MainWindow(ai_service=service)
     try:
-        # No model is installed in the isolated test profile: the app must
-        # start in classic mode rather than asking for an API key.
-        assert window.params.render_mode == "classic"
-        assert window.render_mode_control.index() == 1
-        assert "LOCAL AI" in window.ai_badge.text()
+        # No model is installed in the isolated test profile: the app starts
+        # in the photo-derived hybrid engine, needs no key and needs no model.
+        assert window.params.render_mode == "hybrid"
+        assert window.render_mode_control.index() == 0
+        assert "HYBRID" in window.ai_badge.text()
         assert "OpenAI" not in window.ai_model_label.text()
     finally:
         window.dirty = False

@@ -34,10 +34,17 @@ from .config import models_root
 
 LOGGER = logging.getLogger("LineForge.local_ai")
 
-SUBJECT_VERSION = "subject-mask-v1"
+SUBJECT_VERSION = "subject-mask-v2"  # v2 protects companion animals
 SEGMENTER_REPO = "nvidia/segformer-b0-finetuned-ade-512-512"
 SEGMENTER_DIR_NAME = "segformer-b0-ade"
-SUBJECT_LABELS = {"person", "animal"}
+# ADE20K has no generic "animal" class: each species is its own label.  Pets
+# beside their owner are part of the subject, so a drawn dog or cat must never
+# be deleted by the background-ink audit as if it were scenery.
+COMPANION_ANIMALS = {
+    "animal", "dog", "cat", "bird", "horse", "sheep", "cow",
+    "elephant", "bear", "zebra", "giraffe",
+}
+SUBJECT_LABELS = {"person"} | COMPANION_ANIMALS
 PROBABILITY_THRESHOLD = 0.35
 # Ink this far outside the subject is background.  Generous on purpose: the
 # photograph and the drawing are aligned but not pixel-identical.
@@ -296,12 +303,23 @@ def build_subject_mask(photo: np.ndarray, face_boxes=()) -> SubjectMask:
     return SubjectMask(mask, source, coverage, labels, shares, warnings)
 
 
+def has_visible_animal(subject: SubjectMask | None,
+                       minimum: float = 0.02) -> bool:
+    """True when a real animal, not a stray patch, is in the frame."""
+    if subject is None or not subject.shares:
+        return False
+    return any(float(share) >= minimum
+               for name, share in subject.shares.items()
+               if name in COMPANION_ANIMALS)
+
+
 def subject_kind(subject: SubjectMask | None) -> str:
     """Classify the main subject for prompt selection."""
     if subject is None or not subject.shares:
         return "auto"
     person = float(subject.shares.get("person", 0.0))
-    animal = float(subject.shares.get("animal", 0.0))
+    animal = sum(float(share) for name, share in subject.shares.items()
+                 if name in COMPANION_ANIMALS)
     # An animal that fills a real part of the frame is the subject even when a
     # person's legs or hands take slightly more pixels (a dog on a leash beside
     # its owner).  A tiny pet in a portrait must not switch the prompt.

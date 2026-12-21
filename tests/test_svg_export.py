@@ -17,7 +17,7 @@ def test_svg_is_one_black_rounded_path(generated, tmp_path):
     assert result.path_count == 1
     assert result.commands > 100
     assert result.width_mm == pytest.approx(100.0, abs=0.01)
-    assert result.stroke_mm == pytest.approx(0.9, abs=0.001)
+    assert result.stroke_mm == pytest.approx(1.8, abs=0.001)
 
     info = inspect_svg(result.path)
     assert info["path_count"] == 1

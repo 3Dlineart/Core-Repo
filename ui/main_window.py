@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict
+
+import cv2
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +50,7 @@ from core.settings import BUILTIN_PRESETS, ImageAdjust, LineParams, ModelSetting
 from core.svg_exporter import export_svg
 from core.workers import (
     ImagePrepWorker,
+    HybridLineartWorker,
     LineArtVectorWorker,
     LocalIllustrationWorker,
     PipelineWorker,
@@ -101,10 +104,12 @@ class MainWindow(QMainWindow):
         self.illustration: np.ndarray | None = None
         self.ai_meta: dict | None = None
         self._ai_worker: LocalIllustrationWorker | None = None
+        self._hybrid_worker: HybridLineartWorker | None = None
         self._vector_worker: LineArtVectorWorker | None = None
         self._ai_blocked = False
         self._ai_blocked_message = ""
         self._mode_user_selected = False
+        self._seen_3d = False
         self.dirty = False
         self._loading = False
         self._restoring = False
@@ -159,6 +164,24 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
 
     # ------------------------------------------------------------------ setup
+    def _default_render_mode(self) -> str:
+        """The local redraw is the default when its model is installed.
+
+        Only the generative line art keeps the sketch lines, the dog's face and
+        the garment openings that make the reference sculpture readable.  The
+        photo-derived instance engine is the fallback when the model is absent;
+        it needs no model but can only give a clean outer silhouette.
+        """
+        explicit = str(self.config.get("engine_choice_explicit", ""))
+        if explicit in self.RENDER_MODES:
+            return explicit
+        try:
+            if self.ai_service is not None and self.ai_service.is_ready():
+                return "ai"
+        except Exception:  # noqa: BLE001 - a broken model must not block startup
+            pass
+        return "hybrid"
+
     def _restore_last_settings(self) -> None:
         try:
             self.adjust = ImageAdjust.from_dict(self.config.get("last_adjust", {}))
@@ -168,16 +191,17 @@ class MainWindow(QMainWindow):
             self.adjust = ImageAdjust()
             self.params = LineParams()
             self.model = ModelSettings()
-        # A ready local model makes AI the default for new installs and for
-        # preference files written before a local engine existed.  Once the
-        # owner has explicitly saved "classic", that choice is preserved.
-        # Existing preference files predate the local engine and only contain a
-        # classic render_mode.  Only a choice the owner made in the engine
-        # selector (recorded separately) keeps Classic on startup.
-        if (self.ai_service.is_ready()
-                and not self.config.get("engine_choice_explicit")
-                and self.params.render_mode == "classic"):
-            self.params.render_mode = "ai"
+        # The engine the owner picked in the selector is always preserved.
+        # Without an explicit choice the photo-derived instance engine starts:
+        # it needs no model and cannot invent content.
+        if not self.config.get("engine_choice_explicit"):
+            self.params.render_mode = self._default_render_mode()
+        # A new project should show the wire-sculpture foot, not the thin
+        # cutout tab values it inherited from older files.
+        if not self.config.get("last_model"):
+            self.model.mount_width_mm = 60.0
+            self.model.mount_depth_mm = 12.0
+            self.model.mount_insertion_mm = 8.0
 
     def _build_ui(self) -> None:
         root = QWidget()
@@ -316,9 +340,26 @@ class MainWindow(QMainWindow):
         panel = Panel("Local AI illustration")
         self.ai_badge = StatusBadge("LOCAL AI · —", "idle")
         panel.header.addWidget(self.ai_badge)
-        self.render_mode_control = SegmentedControl(["AI illustration", "Classic"])
+        self.render_mode_control = SegmentedControl(
+            ["Hybrid (photo)", "AI illustration", "Classic"])
         self.render_mode_control.changed.connect(self._on_render_mode)
         panel.add(self.render_mode_control)
+        self.keep_background_toggle = ToggleRow(
+            "Keep the background", bool(self.params.keep_background),
+            "Hybrid only: trace the whole photograph instead of removing the "
+            "background with the local subject segmenter.")
+        self.keep_background_toggle.toggled.connect(self._on_keep_background)
+        panel.add(self.keep_background_toggle)
+        self.line_style_label = small_label("Illustration style", "hint")
+        panel.add(self.line_style_label)
+        self.line_style_control = SegmentedControl(
+            ["Minimal", "Balanced", "Detailed"])
+        self.line_style_control.setToolTip(
+            "Minimal: silhouette, hair mass and three facial features only. "
+            "Balanced: major internal forms and eyebrows. Detailed: more "
+            "region boundaries, still an illustration and never a tracing.")
+        self.line_style_control.changed.connect(self._on_line_style)
+        panel.add(self.line_style_control)
         self.ai_status_label = small_label("Checking the local engine…", "hint")
         self.ai_status_label.setWordWrap(True)
         panel.add(self.ai_status_label)
@@ -327,8 +368,9 @@ class MainWindow(QMainWindow):
         panel.add(self.ai_model_label)
         self.ai_generate_button = make_button("Generate illustration", "accent")
         self.ai_generate_button.setToolTip(
-            "Redraw this photograph locally with FLUX.2 [klein], trace the clean "
-            "strokes, and build the printable mesh. No API or credits are used.")
+            "Generate the line art for the selected engine. Hybrid traces the "
+            "photograph itself; AI redraws it locally with FLUX.2 [klein]. No "
+            "API or credits are used.")
         self.ai_generate_button.clicked.connect(self._generate_ai_now)
         panel.add(self.ai_generate_button)
         self.ai_settings_button = make_button("Local AI settings", "ghost")
@@ -337,7 +379,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(panel)
 
         # ---- generation
-        panel = Panel("Classic engine tuning")
+        panel = Panel("Line art tuning")
         self.param_sliders: dict[str, SliderRow] = {}
         for key, label, tip in PARAM_FIELDS:
             slider = SliderRow(label, 0, 100, getattr(self.params, key), suffix="%", tooltip=tip)
@@ -384,7 +426,8 @@ class MainWindow(QMainWindow):
         self._refresh_preset_combo()
         layout.addWidget(panel)
         layout.addStretch(1)
-        version = small_label("LineForge 2.0 · Local AI + classic engines", "hint")
+        version = small_label(
+            "LineForge 2.0 · Hybrid photo, local AI and classic engines", "hint")
         version.setAlignment(Qt.AlignCenter)
         layout.addWidget(version)
         return self.left_scroll
@@ -404,6 +447,13 @@ class MainWindow(QMainWindow):
             self.config.get("preview_mode", "line"), 1))
         self.preview_mode.changed.connect(self._on_preview_mode)
         layout.addWidget(self.preview_mode)
+        self.erase_button = make_button(
+            "Erase", "ghost",
+            "Drag over a wrong line in the illustration. This edits the saved "
+            "drawing locally and rebuilds the 3D model; the AI is not run again.")
+        self.erase_button.setCheckable(True)
+        self.erase_button.toggled.connect(self._on_erase_toggled)
+        layout.addWidget(self.erase_button)
         self.path_summary = QLabel("No line yet")
         self.path_summary.setObjectName("hint")
         layout.addSpacing(6)
@@ -421,6 +471,7 @@ class MainWindow(QMainWindow):
         self.canvas = PreviewCanvas()
         self.canvas.imageDropped.connect(self.import_image)
         self.canvas.viewChanged.connect(self._on_zoom)
+        self.canvas.eraseRequested.connect(self._on_erase_requested)
         self.canvas.set_mode({0: "original", 1: "line", 2: "compare"}.get(
             self.preview_mode.index(), "line"))
         self.viewer = ModelViewer()
@@ -485,6 +536,25 @@ class MainWindow(QMainWindow):
                                       tooltip="Front-to-back thickness of the artwork.")
         self.depth_slider.valueChanged.connect(self._on_model_depth)
         panel.add(self.depth_slider)
+        cap = QLabel("SCULPTURE DETAIL")
+        cap.setObjectName("sectionLabel")
+        panel.add(cap)
+        self.wire_detail_control = SegmentedControl(
+            ["Minimal", "Balanced", "Detailed"])
+        for button, tip in zip(self.wire_detail_control.buttons, (
+            "Fewest lines: outer contours only, no facial details, strongest wires.",
+            "Default. Key contours and recognisable features, no small clutter.",
+            "More internal detail, still one connected and printable body.",
+        )):
+            button.setToolTip(tip)
+        self.wire_detail_control.changed.connect(self._on_wire_detail)
+        panel.add(self.wire_detail_control)
+        self.wire_detail_hint = small_label(
+            "Balanced keeps the head, hair mass, body pose and animal outlines. "
+            "Floating eyes, brows and mouths are dropped by design. The 2D and "
+            "3D previews show exactly this final geometry.", "hint")
+        self.wire_detail_hint.setWordWrap(True)
+        panel.add(self.wire_detail_hint)
         layout.addWidget(panel)
 
         # ---- artistic style
@@ -510,7 +580,8 @@ class MainWindow(QMainWindow):
         self.thickness_slider = SliderRow(
             "Main line thickness", 0.4, 5.0, self.model.thickness_mm,
             suffix=" mm", step=0.1, decimals=2,
-            tooltip="Physical width of important contours, hair, eyes and clothing structure.")
+            tooltip="Physical width of the line in the drawing plane. "
+                    "The sculpture keeps at least 1.6 mm.")
         self.thickness_slider.valueChanged.connect(self._on_model_thickness)
         panel.add(self.thickness_slider)
         self.secondary_thickness_slider = SliderRow(
@@ -545,28 +616,30 @@ class MainWindow(QMainWindow):
         layout.addWidget(panel)
 
         # ---- mounting
-        panel = Panel("Mounting")
-        self.mount_width_slider = SliderRow("Mounting width", 5, 200, self.model.mount_width_mm,
+        panel = Panel("Base")
+        self.mount_width_slider = SliderRow("Base width", 5, 200, self.model.mount_width_mm,
                                             suffix=" mm", step=1, decimals=0,
-                                            tooltip="Width of the optional centred tab that "
-                                                    "slots into a separately made wooden stand.")
+                                            tooltip="Length of the foot. If a line would "
+                                                    "float, the app widens the foot to the "
+                                                    "full model width.")
         self.mount_width_slider.valueChanged.connect(self._on_mount_width)
         panel.add(self.mount_width_slider)
-        self.mount_depth_slider = SliderRow("Mounting depth", 0.5, 10.0, self.model.mount_depth_mm,
+        self.mount_depth_slider = SliderRow("Base depth", 0.5, 30.0, self.model.mount_depth_mm,
                                             suffix=" mm", step=0.5, decimals=1)
         self.mount_depth_slider.valueChanged.connect(self._on_mount_depth)
         panel.add(self.mount_depth_slider)
-        self.insertion_slider = SliderRow("Insertion depth", 0.0, 15.0,
+        self.insertion_slider = SliderRow("Base height", 0.0, 30.0,
                                           self.model.mount_insertion_mm,
                                           suffix=" mm", step=0.5, decimals=1)
         self.insertion_slider.valueChanged.connect(self._on_insertion)
         panel.add(self.insertion_slider)
-        self.tab_toggle = ToggleRow("Mounting tab", self.model.mount_tab,
-                                    "Optional tab below the flat base for a wooden stand slot.")
+        self.tab_toggle = ToggleRow("Standing base", self.model.mount_tab,
+                                    "A solid foot under the line sculpture. Off "
+                                    "gives a flat cutout without a stand.")
         self.tab_toggle.toggled.connect(self._on_tab_toggle)
         panel.add(self.tab_toggle)
-        hint = small_label("No stand or foot is generated. The base is a clean straight "
-                           "mounting edge, ready for a separately made wooden stand.")
+        hint = small_label("The lowest lines end in a rail that sinks into "
+                           "this printed foot, so the sculpture stands on its own.")
         panel.add(hint)
         layout.addWidget(panel)
 
@@ -683,6 +756,10 @@ class MainWindow(QMainWindow):
             self.contrast_slider.set_value(self.adjust.contrast)
             self.grayscale_toggle.setChecked(self.adjust.grayscale)
             self.bg_toggle.setChecked(self.adjust.remove_background)
+            self.keep_background_toggle.setChecked(bool(self.params.keep_background))
+            self.line_style_control.set_index(
+                {"minimal": 0, "balanced": 1, "detailed": 2}.get(
+                    self.params.line_style, 1))
             for key, _label, _tip in PARAM_FIELDS:
                 self.param_sliders[key].set_value(getattr(self.params, key))
             self.width_slider.set_value(self.model.width_mm)
@@ -694,10 +771,14 @@ class MainWindow(QMainWindow):
             self.connecting_thickness_slider.set_value(self.model.connecting_thickness_mm)
             self.min_thickness_slider.set_value(self.model.min_thickness_mm)
             self.depth_slider.set_value(self.model.depth_mm)
+            self.wire_detail_control.set_index(
+                {"minimal": 0, "balanced": 1, "detailed": 2}.get(
+                    self.model.detail_mode, 1))
             self.face_mode_control.set_index(
                 1 if self.params.face_mode == "detailed" else 0)
             self.render_mode_control.set_index(
-                0 if self.params.render_mode == "ai" else 1)
+                self.RENDER_MODES.index(self.params.render_mode)
+                if self.params.render_mode in self.RENDER_MODES else 0)
             self.artistic_simplification_slider.set_value(self.params.artistic_simplification)
             self.mount_width_slider.set_value(self.model.mount_width_mm)
             self.mount_depth_slider.set_value(self.model.mount_depth_mm)
@@ -890,6 +971,8 @@ class MainWindow(QMainWindow):
     def _start_image_prep(self) -> None:
         if self.original is None:
             return
+        if hasattr(self, "erase_button") and self.erase_button.isChecked():
+            self.erase_button.setChecked(False)
         if self._image_worker is not None:
             if self._image_worker.adjust != self.adjust:
                 self._image_pending = True
@@ -1094,45 +1177,88 @@ class MainWindow(QMainWindow):
         self._status(f"Face detail mode · {mode}.")
 
     # ------------------------------------------------------------------ AI
+    RENDER_MODES = ("hybrid", "ai", "classic")
+
     def _refresh_ai_panel(self) -> None:
-        """Reflect the local model, GPU and readiness.  There is no key."""
+        """Reflect the selected engine, the local model and GPU readiness."""
         if not hasattr(self, "ai_badge"):
             return
         status = self.ai_service.status()
         ready = status.ready
-        self.ai_badge.set_state(status.badge, "ok" if ready else "warn")
-        if ready:
+        mode = self.params.render_mode
+        if mode == "hybrid":
+            self.ai_badge.set_state("HYBRID · PHOTO-DERIVED", "ok")
             self.ai_status_label.setText(
-                f"Ready · {status.gpu} · {status.precision}. Illustrations run on "
-                "this computer; no API, account or credits are used.")
-        elif status.installed:
-            self.ai_status_label.setText(status.message)
+                "SAM segments every person and pet, YuNet places the facial "
+                "features and SegFormer separates the background; each outline "
+                "is traced as one clean silhouette. No generative model runs, "
+                "so no person, hand or object can be added.")
+            self.ai_model_label.setText(
+                "Hybrid line art · faces, hair and contours kept from the photo")
+            self.ai_status_label.setToolTip(
+                "Hybrid mode needs no model download and no API key.")
         else:
-            self.ai_status_label.setText(
-                "The local model is not installed yet. The classic engine works "
-                "meanwhile; open Local AI settings to download the model once.")
-        self.ai_model_label.setText(
-            f"{status.model_name} · {status.license} · commercial use "
-            f"{'allowed' if status.commercial_use else 'not allowed'}")
-        self.ai_status_label.setToolTip(status.message)
-        self.ai_generate_button.setEnabled(ready and self.original is not None)
-        verb = "Regenerate" if self.illustration is not None else "Generate"
-        self.ai_generate_button.setText(f"{verb} illustration")
+            self.ai_badge.set_state(status.badge, "ok" if ready else "warn")
+            if ready:
+                self.ai_status_label.setText(
+                    f"Ready · {status.gpu} · {status.precision}. Illustrations run on "
+                    "this computer; no API, account or credits are used.")
+            elif status.installed:
+                self.ai_status_label.setText(status.message)
+            else:
+                self.ai_status_label.setText(
+                    "The local model is not installed yet. The classic engine works "
+                    "meanwhile; open Local AI settings to download the model once.")
+            self.ai_model_label.setText(
+                f"{status.model_name} · {status.license} · commercial use "
+                f"{'allowed' if status.commercial_use else 'not allowed'}")
+            self.ai_status_label.setToolTip(status.message)
+        can_generate = (mode == "hybrid") or ready or self.illustration is not None
+        self.ai_generate_button.setEnabled(can_generate and self.original is not None)
+        verb = "Regenerate" if self.line_path is not None else "Generate"
+        self.ai_generate_button.setText(f"{verb} line art")
         can_select_ai = ready or self.illustration is not None
-        self.render_mode_control.buttons[0].setEnabled(can_select_ai)
+        self.render_mode_control.buttons[0].setEnabled(True)
+        self.render_mode_control.buttons[1].setEnabled(can_select_ai)
         if (not can_select_ai and self.params.render_mode == "ai"
                 and self.illustration is None):
             # Never leave the app in a mode that cannot run.  Installing the
             # model at any time makes AI mode selectable again.
             self.params.render_mode = "classic"
         self.render_mode_control.set_index(
-            0 if self.params.render_mode == "ai" else 1)
+            self.RENDER_MODES.index(self.params.render_mode))
+
+    def _on_line_style(self, index: int) -> None:
+        if self._loading:
+            return
+        style = ("minimal", "balanced", "detailed")[int(np.clip(index, 0, 2))]
+        if self.params.line_style == style:
+            return
+        self.params.line_style = style
+        self._mark_dirty()
+        self._schedule_history()
+        if self.original is not None:
+            if self.params.render_mode == "ai" and self.illustration is not None:
+                # The style is part of the generation prompt, so a saved
+                # illustration belongs to the previous style.
+                self.illustration = None
+                self.ai_meta = None
+            self._schedule_full_generation(immediate=True)
+        self._status(f"Illustration style · {style}.")
+
+    def _on_keep_background(self, value: bool) -> None:
+        self.params.keep_background = bool(value)
+        if self._loading:
+            return
+        self._mark_dirty()
+        if self.params.render_mode == "hybrid" and self.original is not None:
+            self._schedule_full_generation(immediate=True)
 
     def _on_render_mode(self, index: int) -> None:
         if self._loading:
             return
         self._mode_user_selected = True
-        mode = "ai" if index == 0 else "classic"
+        mode = self.RENDER_MODES[int(np.clip(index, 0, 2))]
         try:
             save_config({"engine_choice_explicit": mode})
         except Exception:  # noqa: BLE001 - a preference write must not block rendering
@@ -1174,11 +1300,21 @@ class MainWindow(QMainWindow):
         self._schedule_history()
 
     def _generate_ai_now(self) -> None:
+        if self.original is None:
+            self._status("Import a photograph before generating line art.")
+            return
+        if self.params.render_mode == "hybrid":
+            # Photo-derived tracing is fast and cannot invent content, so a
+            # regeneration needs no confirmation dialog.
+            self.illustration = None
+            self.ai_meta = None
+            self._ai_blocked = False
+            self._ai_blocked_message = ""
+            self._refresh_ai_panel()
+            self._schedule_full_generation(immediate=True)
+            return
         if not self.ai_service.is_ready():
             self._open_ai_settings()
-            return
-        if self.original is None:
-            self._status("Import a photograph before generating an illustration.")
             return
         if self.illustration is not None:
             answer = QMessageBox.question(
@@ -1361,6 +1497,24 @@ class MainWindow(QMainWindow):
         self._mark_dirty()
         self._schedule_history()
 
+    def _on_wire_detail(self, index: int) -> None:
+        if self._loading:
+            return
+        mode = {0: "minimal", 1: "balanced", 2: "detailed"}.get(
+            index, "balanced")
+        if self.model.detail_mode == mode:
+            return
+        self.model.detail_mode = mode
+        self._mark_dirty()
+        self._schedule_history()
+        # The tracer chooses its strokes per mode, so re-trace the saved
+        # illustration instead of only rebuilding the old line set.
+        if self.illustration is not None:
+            self._start_vector_worker()
+        else:
+            self._schedule_full_generation(immediate=True)
+        self._status(f"Sculpture detail · {mode}.")
+
     def _on_mount_width(self, value: float) -> None:
         if self._loading:
             return
@@ -1463,6 +1617,12 @@ class MainWindow(QMainWindow):
         if self.display_bgr is None:
             return
 
+        # Hybrid mode always re-traces the photograph: it is fast, fully
+        # deterministic and the only source of ink.
+        if self.params.render_mode == "hybrid":
+            self._start_hybrid_worker()
+            return
+
         # AI mode: an existing illustration is reused and only its clean
         # vectors are rebuilt.  A new local generation happens only when no
         # illustration exists, or when the owner explicitly presses Generate.
@@ -1479,6 +1639,34 @@ class MainWindow(QMainWindow):
             self.ai_status_label.setText(message)
             self.ai_badge.set_state("LOCAL AI · FALLBACK", "warn")
         self._start_worker(self.display_bgr.copy(), line_path=None)
+
+    def _start_hybrid_worker(self) -> None:
+        if self.original is None:
+            return
+        if self._hybrid_worker is not None and self._hybrid_worker.isRunning():
+            return
+        source = transform_base(self.original, self.adjust)
+        self._token += 1
+        token = self._token
+        if self._active_worker is not None:
+            self._active_worker.cancel()
+        worker = HybridLineartWorker(token, source, self.params, self.model,
+                                     parent=self)
+        worker.progress.connect(self._on_progress)
+        worker.success.connect(self._on_ai_success)
+        worker.failure.connect(self._on_ai_failure)
+        worker.finished.connect(lambda w=worker: self._cleanup_worker(w))
+        self._workers.append(worker)
+        self._active_worker = worker
+        self._hybrid_worker = worker
+        self._active_mode = "hybrid"
+        self.progress.setValue(2)
+        self.export_button_top.setEnabled(False)
+        self.export_panel_button.setEnabled(False)
+        self.export_svg_button.setEnabled(False)
+        self.ai_badge.set_state("HYBRID · TRACING", "warn")
+        self._status("Tracing the photograph itself (no generative model)…")
+        worker.start()
 
     def _start_ai_worker(self) -> None:
         if self.original is None:
@@ -1571,6 +1759,8 @@ class MainWindow(QMainWindow):
             pass
         if self._ai_worker is worker:
             self._ai_worker = None
+        if self._hybrid_worker is worker:
+            self._hybrid_worker = None
         if self._vector_worker is worker:
             self._vector_worker = None
         if self._active_worker is worker:
@@ -1593,12 +1783,22 @@ class MainWindow(QMainWindow):
             widths = (model.line_widths_mm if model is not None
                       else self.model.effective_thicknesses())
             art_width = model.width_mm if model is not None else self.model.width_mm
+            parts = (model.preview_parts if model is not None
+                     and model.preview_parts else
+                     (path.to_source_parts() if path.parts else None))
             self.canvas.set_path(path.to_source(), path.kinds, widths, art_width,
-                                 parts=path.to_source_parts() if path.parts else None)
+                                 parts=parts)
         if model is not None:
             self.model_result = model
             self.canvas.set_line_widths(model.line_widths_mm, model.width_mm)
             self.viewer.set_mesh(model.mesh, model.width_mm, model.height_mm, model.depth_mm)
+            # Show the real model once, like a slicer, instead of leaving the
+            # owner on the flat line sheet.
+            if (not self._seen_3d and not self.erase_button.isChecked()
+                    and self.preview_mode.index() == 1):
+                self._seen_3d = True
+                self.view_mode.set_index(1)
+                self._on_view_mode(1)
             self._last_width_for_ratio = self.model.width_mm
             if self.model.preserve_aspect:
                 self.model.height_mm = model.height_mm
@@ -1663,18 +1863,28 @@ class MainWindow(QMainWindow):
         self.progress.setValue(0)
         self._ai_blocked = True
         self._ai_blocked_message = message
-        self.ai_badge.set_state("LOCAL AI · ERROR", "error")
+        hybrid = self.params.render_mode == "hybrid"
+        self.ai_badge.set_state(
+            "HYBRID · ERROR" if hybrid else "LOCAL AI · ERROR", "error")
         self.ai_status_label.setText(message)
         self.ai_status_label.setToolTip(message)
-        self.export_status.setText("Local AI failed — classic fallback")
+        self.export_status.setText(
+            "Hybrid line art failed" if hybrid else "Local AI failed — classic fallback")
         self.export_status.setObjectName("error")
         self.export_status.style().unpolish(self.export_status)
         self.export_status.style().polish(self.export_status)
         self._status(message)
+        if hybrid:
+            # No automatic engine switch: keep the user's chosen mode and the
+            # previous result; the message says what to change.
+            self.export_button_top.setEnabled(self.model_result is not None)
+            self.export_panel_button.setEnabled(self.model_result is not None)
+            self.export_svg_button.setEnabled(self.model_result is not None)
+            return
         if kind in {"model_missing", "dependency", "model_corrupt", "hardware",
                     "input"}:
             self.params.render_mode = "classic"
-            self.render_mode_control.set_index(1)
+            self.render_mode_control.set_index(self.RENDER_MODES.index("classic"))
         # Keep the existing generator available as an automatic, clearly
         # labelled fallback.  The API is not retried until the owner presses
         # Generate again or changes mode.
@@ -1705,7 +1915,18 @@ class MainWindow(QMainWindow):
 
     def _update_after_result(self) -> None:
         path = self.line_path
-        if self.params.render_mode == "ai" and self.ai_meta and path is not None:
+        if self.params.render_mode == "hybrid" and self.ai_meta and path is not None:
+            hybrid = self.ai_meta.get("hybrid") or {}
+            faces = int(hybrid.get("face_count", 0) or 0)
+            removed = "background removed" if hybrid.get("background_removed") else (
+                "background kept")
+            self.scene_label.setText(
+                f"Hybrid line art · photo-derived · {faces} face"
+                f"{'s' if faces != 1 else ''} · {removed}")
+            self.face_mode_hint.setText(
+                "Hybrid: every line comes from the photograph. Detail and "
+                "smoothness tune the trace; line thickness is set in Model.")
+        elif self.params.render_mode == "ai" and self.ai_meta and path is not None:
             cached = " · cached" if self.ai_meta.get("from_cache") else ""
             resolution = self.ai_meta.get("resolution") or []
             size = "×".join(str(int(v)) for v in resolution) if resolution else ""
@@ -1830,11 +2051,45 @@ class MainWindow(QMainWindow):
         elif self.line_path is not None:
             self._update_after_result()
 
+    def _on_erase_toggled(self, active: bool) -> None:
+        if active and self.illustration is None:
+            self.erase_button.setChecked(False)
+            self._status("Erase works on an AI or hybrid illustration. Generate "
+                         "one first; the classic engine has no drawing to edit.")
+            return
+        if active:
+            if self.preview_mode.index() != 1:
+                self.preview_mode.set_index(1)
+                self._on_preview_mode(1)
+            if self.view_mode.index() != 0:
+                self.view_mode.set_index(0)
+                self._on_view_mode(0)
+            self._status("Drag over the wrong line in the 2D view. The model is "
+                         "rebuilt locally without a new AI run.")
+        self.canvas.set_erase_mode(active)
+        self.erase_button.setText("Erase · on" if active else "Erase")
+
+    def _on_erase_requested(self, points, radius: float) -> None:
+        if self.illustration is None or not points:
+            return
+        edited = self.illustration.copy()
+        for point in points:
+            cv2.circle(edited, (int(round(point.x())), int(round(point.y()))),
+                       max(2, int(round(radius))), (255, 255, 255), -1)
+        removed = int(len(points))
+        self.illustration = edited
+        self._mark_dirty()
+        self._status(f"Removed the marked ink ({removed} dabs) · re-tracing and "
+                     "rebuilding the 3D model…")
+        self._start_vector_worker()
+
     def _on_view_mode(self, index: int) -> None:
         self.stack.setCurrentIndex(0 if index == 0 else 1)
         is_3d = index == 1
         for button in self.preview_mode.buttons:
             button.setEnabled(not is_3d)
+        if hasattr(self, "erase_button"):
+            self.erase_button.setEnabled(not is_3d)
         self.zoom_label.setVisible(not is_3d)
         self.meta_label.setText(
             "Orbit with the left mouse button · wheel to zoom · double-click to reset"
@@ -1876,8 +2131,7 @@ class MainWindow(QMainWindow):
         self.project_name = "Untitled"
         self.adjust = ImageAdjust()
         self.params = LineParams()
-        if self.ai_service.is_ready():
-            self.params.render_mode = "ai"
+        self.params.render_mode = self._default_render_mode()
         self.model = ModelSettings()
         self.line_path = None
         self.model_result = None
@@ -1885,6 +2139,8 @@ class MainWindow(QMainWindow):
         self.ai_meta = None
         self._ai_blocked = False
         self._ai_blocked_message = ""
+        if hasattr(self, "erase_button"):
+            self.erase_button.setChecked(False)
         self.canvas.set_image(None)
         self.canvas.set_path(None)
         self.viewer.clear()
@@ -1927,6 +2183,8 @@ class MainWindow(QMainWindow):
         self.model_result = None
         self.illustration = project.illustration
         self.ai_meta = project.ai_meta
+        if hasattr(self, "erase_button"):
+            self.erase_button.setChecked(False)
         self._ai_blocked = False
         self._ai_blocked_message = ""
         if project.path is not None:

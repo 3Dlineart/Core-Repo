@@ -32,7 +32,7 @@ from ..settings import LineParams
 from .cache import illustration_png
 from .cleanup import CleanupStats, IllustrationCleanupError, clean_illustration
 from .config import LocalAISettings, LocalModelSpec, model_directory, model_spec
-from .faces import FaceBlankStats, blank_faces
+from .faces import FaceBlankStats
 from .hardware import HardwareInfo, detect_hardware, recommended_precision
 from .ink_audit import (
     INK_AUDIT_VERSION,
@@ -49,6 +49,7 @@ from .subject import (
     SubjectMask,
     align_subject_mask,
     build_subject_mask,
+    has_visible_animal,
     subject_kind,
     unload_subject_model,
 )
@@ -109,6 +110,8 @@ class GeneratedIllustration:
     duration_s: float = 0.0
     from_cache: bool = False
     face_blanking: FaceBlankStats | None = None
+    line_style: str = "balanced"
+    has_animal: bool = False
     ink_quality: dict[str, Any] = field(default_factory=dict)
     subject_quality: dict[str, Any] = field(default_factory=dict)
     removed_ink: np.ndarray | None = None
@@ -137,13 +140,18 @@ class GeneratedIllustration:
             "ink_filtered": int(self.ink_quality.get("removed_px", 0)) > 0,
             "removed_ink_px": int(self.ink_quality.get("removed_px", 0)),
             "style_references": list(self.references),
+            "line_style": self.line_style,
+            "has_animal": self.has_animal,
             "close_up": is_close_up(self.analysis),
             "include_body": includes_visible_body(self.analysis),
             "subject_kind": str(self.subject_quality.get("kind", "")),
             "prompt_version": prompt_fingerprint(
                 len(self.references), self.analysis.people_count,
                 bool(self.references and self.references[0] == PORTRAIT_TILE_NAME),
-                is_close_up(self.analysis)
+                is_close_up(self.analysis),
+                str(self.subject_quality.get("kind", "auto")),
+                includes_visible_body(self.analysis), self.line_style,
+                self.has_animal,
             )[:16],
             "estimated_cost_usd": 0.0,
             "from_cache": self.from_cache,
@@ -422,6 +430,11 @@ class FluxKleinEngine:
         self._loaded_precision = ""
         self._loaded_device = ""
         unload_subject_model()
+        try:
+            from .instances import unload_instance_model  # noqa: PLC0415
+            unload_instance_model()
+        except Exception:  # noqa: BLE001 - optional stage
+            pass
         gc.collect()
         try:
             import torch  # noqa: PLC0415
@@ -447,7 +460,8 @@ class FluxKleinEngine:
                  analysis: PhotoAnalysis | None = None,
                  size_override: int | None = None,
                  steps_override: int | None = None,
-                 subject: SubjectMask | None = None) -> GeneratedIllustration:
+                 subject: SubjectMask | None = None,
+                 line_style: str = "balanced") -> GeneratedIllustration:
         progress = progress or (lambda _p, _m: None)
         should_cancel = should_cancel or (lambda: False)
         if photo is None or getattr(photo, "size", 0) == 0:
@@ -471,11 +485,13 @@ class FluxKleinEngine:
         # region was detected.
         subject = subject or build_subject_mask(photo_work, face_boxes_work)
         kind = subject_kind(subject)
+        has_animal = has_visible_animal(subject)
         prompt = build_prompt(
             len(references), analysis.people_count,
             portrait_tile=bool(references
                                and references[0].name == PORTRAIT_TILE_NAME),
-            close_up=close_up, subject_kind=kind, include_body=include_body)
+            close_up=close_up, subject_kind=kind, include_body=include_body,
+            line_style=line_style, has_animal=has_animal)
         refs = list(references)
 
         try:
@@ -544,10 +560,11 @@ class FluxKleinEngine:
             output = np.asarray(result.images[0].convert("RGB"), dtype=np.uint8)
             output = cv2.cvtColor(output, cv2.COLOR_RGB2BGR)
             cleaned, cleanup = clean_illustration(output)
-            # Enforce the empty-face rule on the raster: a stray eye, nostril,
-            # mouth or ear must never reach the vector or the STL.
-            cleaned, face_blanking = blank_faces(
-                cleaned, photo_work.shape[:2], face_boxes_work)
+            # The illustration keeps exactly the three facial features the
+            # prompt asks for.  The old blank-face guard would delete them, so
+            # it is intentionally not applied; the vectoriser's minimum stroke
+            # length still removes specks and stray marks.
+            face_blanking = None
         except IllustrationCleanupError as exc:
             raise LocalEngineError(str(exc), "blank") from exc
         except Exception as exc:  # noqa: BLE001
@@ -619,6 +636,8 @@ class FluxKleinEngine:
             references=tuple(ref.name for ref in refs),
             duration_s=duration,
             face_blanking=face_blanking,
+            line_style=line_style,
+            has_animal=has_animal,
             ink_quality=ink_after.to_dict(),
             subject_quality=subject_quality,
             removed_ink=removed_ink,

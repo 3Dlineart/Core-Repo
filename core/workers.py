@@ -18,6 +18,7 @@ from .settings import LineParams, ModelSettings
 from .image_processing import process_image
 from .local_ai import LocalAIService
 from .local_ai.engine import LocalEngineError
+from .local_ai.hybrid import HybridLineartError, render_lineart
 from .local_ai.manager import ModelInstallError
 from .local_ai.vectorize import LineArtVectorError, generate_lineart_path
 
@@ -198,6 +199,7 @@ class LocalIllustrationWorker(QThread):
                 self.image,
                 progress=lambda p, m: self.progress.emit(4 + int(p * 0.54), m),
                 should_cancel=self._cancelled_check,
+                line_style=self.params.line_style,
             )
             if self._cancelled:
                 self.failure.emit(self.token, "Cancelled", "cancelled")
@@ -207,6 +209,8 @@ class LocalIllustrationWorker(QThread):
                 generated.image, self.params,
                 progress=lambda p, m: self.progress.emit(60 + int(p * 0.24), m),
                 should_cancel=self._cancelled_check,
+                wire_detail=(self.model_settings.detail_mode
+                             if self.model_settings.wire_mode else None),
             )
             if self._cancelled:
                 self.failure.emit(self.token, "Cancelled", "cancelled")
@@ -240,6 +244,88 @@ class LocalIllustrationWorker(QThread):
             self.failure.emit(self.token, f"Unexpected local AI error: {exc}", "error")
 
 
+class HybridLineartWorker(QThread):
+    """Photo-derived line art -> clean vectors -> printable mesh, off the UI thread.
+
+    No generative model runs here.  The line art is derived from the
+    photograph itself, so the worker needs no model installation and is much
+    faster than a FLUX redraw.
+    """
+
+    progress = Signal(int, str)
+    success = Signal(int, object)
+    failure = Signal(int, str, str)   # token, message, kind
+
+    def __init__(self, token: int, image: np.ndarray, params: LineParams,
+                 model: ModelSettings, parent=None) -> None:
+        super().__init__(parent)
+        self.token = token
+        self.image = image
+        self.params = params.copy()
+        self.model_settings = model.copy()
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def _cancelled_check(self) -> bool:
+        return self._cancelled
+
+    def run(self) -> None:  # noqa: D401 - QThread API
+        try:
+            if self._cancelled:
+                self.failure.emit(self.token, "Cancelled", "cancelled")
+                return
+            drawing = render_lineart(
+                self.image, self.params,
+                progress=lambda p, m: self.progress.emit(2 + int(p * 0.52), m),
+                should_cancel=self._cancelled_check,
+                keep_background=bool(self.params.keep_background),
+            )
+            if self._cancelled:
+                self.failure.emit(self.token, "Cancelled", "cancelled")
+                return
+            self.progress.emit(58, "Tracing clean vector strokes…")
+            path = generate_lineart_path(
+                drawing.image, self.params,
+                progress=lambda p, m: self.progress.emit(60 + int(p * 0.24), m),
+                should_cancel=self._cancelled_check,
+                max_parts=220,
+                wire_detail=(self.model_settings.detail_mode
+                             if self.model_settings.wire_mode else None),
+            )
+            if self._cancelled:
+                self.failure.emit(self.token, "Cancelled", "cancelled")
+                return
+            self.progress.emit(86, "Building printable 3D geometry…")
+            model = build_model(
+                path, self.model_settings,
+                progress=lambda p, m: self.progress.emit(86 + int(p * 0.13), m),
+            )
+            if self._cancelled:
+                self.failure.emit(self.token, "Cancelled", "cancelled")
+                return
+            self.progress.emit(100, "Photo-derived line art ready")
+            self.success.emit(self.token, {
+                "path": path,
+                "model": model,
+                "model_settings": self.model_settings.copy(),
+                "illustration": drawing.image,
+                "ai_meta": drawing.meta(),
+                "ai_from_cache": False,
+            })
+        except HybridLineartError as exc:
+            self.failure.emit(self.token, str(exc), exc.kind)
+        except (LineArtVectorError, PathGenerationError) as exc:
+            self.failure.emit(self.token,
+                              f"Could not trace the line art: {exc}", "vectorize")
+        except GeometryError as exc:
+            self.failure.emit(self.token, f"Printable geometry failed: {exc}", "geometry")
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            self.failure.emit(self.token, f"Unexpected hybrid error: {exc}", "error")
+
+
 class LineArtVectorWorker(QThread):
     """Re-vectorise a preserved local illustration without another generation."""
 
@@ -265,6 +351,8 @@ class LineArtVectorWorker(QThread):
                 self.illustration, self.params,
                 progress=lambda p, m: self.progress.emit(int(p * 0.84), m),
                 should_cancel=lambda: self._cancelled,
+                wire_detail=(self.model_settings.detail_mode
+                             if self.model_settings.wire_mode else None),
             )
             if self._cancelled:
                 self.failure.emit(self.token, "Cancelled")

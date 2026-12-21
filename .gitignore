@@ -1,24 +1,41 @@
-# Local environments and caches
+# Python environments and caches
 .venv/
+env/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editor / IDE
+.vs/
+.idea/
+.vscode/
 
 # Generated exports and scratch files
 *.stl
+*.gcode
+*.3mf
 debug_*
 exports/
-
-# Build output; dist/ is committed because it holds LineForge-Setup.exe
+out/
 build/
 *.spec
+result.json
+tests/real/artistic/*/planar_slice_test/
+tests/real/artistic/*/wire/
+tests/real/artistic/*/wire_compare/
+tests/real/artistic/*/wire_slice_test/
 
-# Local secrets
+# Local secrets and machine-specific files
 .env
 .dev.vars
 
-# Scratch files and agent/editor artifacts
+# Scratch files and agent artifacts
 .tmp_*
 *.tmp
 .cloud-attachments/
 .freebuff/
+
+# Old wire-engine comparison output
+tests/real/comparisons/local_ai/wire_*/

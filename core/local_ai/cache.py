@@ -68,7 +68,9 @@ class LocalAICache:
                 references: list[tuple[str, bytes]],
                 people_count: int = 0, close_up: bool = True,
                 subject_kind: str = "auto",
-                include_body: bool = False) -> str:
+                include_body: bool = False,
+                line_style: str = "balanced",
+                has_animal: bool = False) -> str:
         digest = hashlib.sha256()
         digest.update(photo_png)
         digest.update(b"|model=" + settings.model_id.encode("utf-8"))
@@ -79,7 +81,8 @@ class LocalAICache:
         portrait_tile = bool(references and references[0][0] == PORTRAIT_TILE_NAME)
         digest.update(b"|prompt=" + prompt_fingerprint(
             len(references), people_count, portrait_tile,
-            close_up, subject_kind, include_body).encode("ascii"))
+            close_up, subject_kind, include_body,
+            line_style, has_animal).encode("ascii"))
         digest.update(b"|ink=" + INK_AUDIT_VERSION.encode("ascii"))
         digest.update(b"|subject=" + SUBJECT_VERSION.encode("ascii"))
         digest.update(b"|ink_filter=" + str(bool(settings.filter_background_ink)).encode("ascii"))

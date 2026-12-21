@@ -538,55 +538,62 @@ def contract_short_edges(graph: nx.MultiGraph, max_length: float = 2.1) -> int:
     keeps the drawn geometry while producing a clean topological graph.
     """
     merged = 0
-    guard = 0
-    while guard < 20000:
-        guard += 1
-        candidate = None
-        for u, v, key, data in graph.edges(keys=True, data=True):
-            if u != v and data["length"] <= max_length:
-                candidate = (u, v, key, data)
-                break
-        if candidate is None:
-            break
-        u, v, key, data = candidate
-        keep, remove = u, v
-        if graph.degree(remove) > graph.degree(keep):
-            keep, remove = remove, keep
-        keep_xy = np.array([float(keep[1]), float(keep[0])])
-        remove_xy = np.array([float(remove[1]), float(remove[0])])
-        contracted = {key}
-        incident = [(a, b, k, d) for a, b, k, d in
-                    graph.edges(remove, keys=True, data=True)
-                    if not ({a, b} == {u, v} and k in contracted)]
-        graph.remove_edge(u, v, key)
-        for a, b, k, d in incident:
-            if a == b and a == remove:
-                pts = np.asarray(d["points"], dtype=np.float64)
-                graph.remove_edge(a, b, k)
-                new_pts = np.vstack([keep_xy, pts, keep_xy])
-                graph.add_edge(keep, keep, points=new_pts,
-                               length=polyline_length(new_pts), imp=d["imp"],
-                               duplicate=d.get("duplicate", False),
-                               connector=d.get("connector", False),
-                               protected=d.get("protected", False))
+    # Sweep the edge list once per pass instead of re-scanning the whole graph
+    # for every single merge: with thousands of one-pixel skeleton steps the
+    # quadratic version needed minutes.
+    for _pass in range(24):
+        progressed = False
+        for u, v, key in list(graph.edges(keys=True)):
+            if u == v or not graph.has_edge(u, v, key):
                 continue
-            other = b if a == remove else a
-            pts = np.asarray(d["points"], dtype=np.float64).copy()
-            if np.hypot(*(pts[0] - remove_xy)) > np.hypot(*(pts[-1] - remove_xy)):
-                pts = pts[::-1]
-            new_pts = np.vstack([keep_xy, pts])
+            if float(graph[u][v][key]["length"]) > max_length:
+                continue
+            merged += _contract_edge(graph, u, v, key)
+            progressed = True
+        if not progressed:
+            break
+    isolates = [n for n in list(graph.nodes) if graph.degree(n) == 0]
+    graph.remove_nodes_from(isolates)
+    return merged
+
+
+def _contract_edge(graph: nx.MultiGraph, u, v, key) -> int:
+    """Merge one short edge's endpoints, keeping the higher-degree node."""
+    keep, remove = u, v
+    if graph.degree(remove) > graph.degree(keep):
+        keep, remove = remove, keep
+    keep_xy = np.array([float(keep[1]), float(keep[0])])
+    remove_xy = np.array([float(remove[1]), float(remove[0])])
+    contracted = {key}
+    incident = [(a, b, k, d) for a, b, k, d in
+                graph.edges(remove, keys=True, data=True)
+                if not ({a, b} == {u, v} and k in contracted)]
+    graph.remove_edge(u, v, key)
+    for a, b, k, d in incident:
+        if a == b and a == remove:
+            pts = np.asarray(d["points"], dtype=np.float64)
             graph.remove_edge(a, b, k)
-            graph.add_edge(keep, other, points=new_pts,
+            new_pts = np.vstack([keep_xy, pts, keep_xy])
+            graph.add_edge(keep, keep, points=new_pts,
                            length=polyline_length(new_pts), imp=d["imp"],
                            duplicate=d.get("duplicate", False),
                            connector=d.get("connector", False),
                            protected=d.get("protected", False))
-        if remove in graph:
-            graph.remove_node(remove)
-        merged += 1
-    isolates = [n for n in list(graph.nodes) if graph.degree(n) == 0]
-    graph.remove_nodes_from(isolates)
-    return merged
+            continue
+        other = b if a == remove else a
+        pts = np.asarray(d["points"], dtype=np.float64).copy()
+        if np.hypot(*(pts[0] - remove_xy)) > np.hypot(*(pts[-1] - remove_xy)):
+            pts = pts[::-1]
+        new_pts = np.vstack([keep_xy, pts])
+        graph.remove_edge(a, b, k)
+        graph.add_edge(keep, other, points=new_pts,
+                       length=polyline_length(new_pts), imp=d["imp"],
+                       duplicate=d.get("duplicate", False),
+                       connector=d.get("connector", False),
+                       protected=d.get("protected", False))
+    if remove in graph:
+        graph.remove_node(remove)
+    return 1
 
 
 def _sample_edges(graph: nx.MultiGraph) -> tuple[np.ndarray, list[dict]]:
@@ -809,6 +816,87 @@ def eulerize(graph: nx.MultiGraph, density: np.ndarray | None = None) -> dict:
         duplicated += _duplicate_path(graph, odd[i], odd[i + 1])
     return {"odd_vertices": len([n for n in graph.nodes if graph.degree(n) % 2]),
             "duplicated_edges": duplicated}
+
+
+def trail_sequences(graph: nx.MultiGraph) -> list[np.ndarray]:
+    """Split a component into open trails, using every edge exactly once.
+
+    ``eulerize`` + ``ordered_euler_trail`` draws a component in one pass, which
+    means it first solves a matching over all odd vertices with a full
+    Dijkstra sweep.  A photo-derived drawing has hundreds of small, branchy
+    components, so that is both unnecessary and far too slow.  Walking trails
+    instead gives one clean stroke per branch and costs O(E log E).
+    """
+    adjacency: dict = {}
+    ends: dict = {}
+    datas: dict = {}
+    for edge_id, (u, v, _key, data) in enumerate(graph.edges(keys=True, data=True)):
+        ends[edge_id] = (u, v)
+        datas[edge_id] = data
+        adjacency.setdefault(u, []).append(edge_id)
+        adjacency.setdefault(v, []).append(edge_id)
+    alive = set(ends)
+
+    def remaining_degree(node: int) -> int:
+        return sum(1 for e in adjacency.get(node, ()) if e in alive)
+
+    nodes = sorted(adjacency)
+    trails: list[np.ndarray] = []
+    while alive:
+        start = next((n for n in nodes if remaining_degree(n) % 2 == 1), None)
+        if start is None:
+            start = next(n for n in nodes if remaining_degree(n) > 0)
+        pieces: list[np.ndarray] = []
+        last: np.ndarray | None = None
+        heading: np.ndarray | None = None
+        node = start
+        while True:
+            candidates = [e for e in adjacency.get(node, ()) if e in alive]
+            if not candidates:
+                break
+            best = None
+            best_score = None
+            for edge_id in candidates:
+                pts = np.asarray(datas[edge_id]["points"], dtype=np.float64)
+                if len(pts) < 2:
+                    alive.discard(edge_id)
+                    continue
+                if last is not None and np.hypot(*(pts[-1] - last)) < np.hypot(*(pts[0] - last)):
+                    pts = pts[::-1]
+                if heading is None:
+                    score = -float(datas[edge_id].get("length", 0.0))
+                else:
+                    # Continue straight on: a stroke should follow its own
+                    # direction through a junction, not zig-zag onto a spur.
+                    direction = pts[-1] - pts[0]
+                    norm = float(np.hypot(*direction))
+                    score = (float(np.dot(heading, direction)) / norm
+                             if norm > 1e-6 else -2.0)
+                if best_score is None or score > best_score:
+                    best_score = score
+                    best = (edge_id, pts)
+            if best is None:
+                break
+            edge_id, pts = best
+            alive.discard(edge_id)
+            u, v = ends[edge_id]
+            node = v if u == node else u
+            if pieces:
+                pts = pts[1:]
+            if len(pts) == 0:
+                continue
+            if len(pts) > 1:
+                segment = pts[-1] - pts[0]
+                norm = float(np.hypot(*segment))
+                if norm > 1e-6:
+                    heading = segment / norm
+            pieces.append(pts)
+            last = pts[-1]
+        if pieces:
+            trail = np.vstack(pieces)
+            if len(trail) >= 2:
+                trails.append(trail)
+    return trails
 
 
 def ordered_euler_trail(graph: nx.MultiGraph) -> tuple[np.ndarray, dict]:

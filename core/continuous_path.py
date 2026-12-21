@@ -91,6 +91,9 @@ class LinePath:
     stats: PathStats
     kinds: np.ndarray | None = None    # 0 connector, 1 secondary, 2 main
     parts: list[np.ndarray] | None = None
+    # Detected human faces in source-pixel coordinates (x, y, w, h).  The
+    # sculptural simplifier empties these and leaves animals untouched.
+    faces: list[tuple[float, float, float, float]] = field(default_factory=list)
 
     def to_source(self) -> np.ndarray:
         """Map back to the source photograph's pixel coordinates."""

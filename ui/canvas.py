@@ -30,6 +30,8 @@ class PreviewCanvas(QWidget):
     imageDropped = Signal(str)
     viewChanged = Signal(float)
     compareMoved = Signal(float)
+    # (points in illustration pixels, brush radius in illustration pixels)
+    eraseRequested = Signal(object, float)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -55,6 +57,10 @@ class PreviewCanvas(QWidget):
         self._last_mouse = QPointF()
         self._line_color = QColor("#000000")
         self._empty_hover = False
+        self._erase_mode = False
+        self._erasing = False
+        self._erase_points: list[QPointF] = []
+        self._erase_radius = 11.0
 
     # ------------------------------------------------------------------ data
     def set_image(self, image: QImage | None) -> None:
@@ -132,6 +138,29 @@ class PreviewCanvas(QWidget):
     def set_empty_hover(self, hover: bool) -> None:
         self._empty_hover = hover
         self.update()
+
+    def set_erase_mode(self, enabled: bool) -> None:
+        """Turn the canvas into a local eraser for the illustration."""
+        self._erase_mode = bool(enabled)
+        self._erasing = False
+        self._erase_points.clear()
+        if self._erase_mode:
+            self.set_mode("line")
+            self.setCursor(Qt.CrossCursor)
+        else:
+            self.setCursor(Qt.ArrowCursor)
+        self.update()
+
+    def erase_mode(self) -> bool:
+        return self._erase_mode
+
+    def _to_image_point(self, pos: QPointF) -> QPointF:
+        target = self._image_rect()
+        if self._image is None or target.width() <= 0:
+            return QPointF(0, 0)
+        sx = target.width() / max(1, self._image.width())
+        return QPointF((pos.x() - target.left()) / sx,
+                       (pos.y() - target.top()) / max(1e-6, sx))
 
     # ------------------------------------------------------------------ view
     def fit_to_view(self) -> None:
@@ -221,6 +250,22 @@ class PreviewCanvas(QWidget):
                 p.restore()
             else:
                 self._paint_line(p, target)
+
+        if self._erase_mode and self._erase_points:
+            sx = target.width() / max(1, self._image.width())
+            brush = max(4.0, self._erase_radius * 2.0 * sx)
+            pen = QPen(QColor(242, 120, 92, 190), brush)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            p.setPen(pen)
+            p.setBrush(Qt.NoBrush)
+            poly = QPolygonF([QPointF(target.left() + pt.x() * sx,
+                                      target.top() + pt.y() * sx)
+                              for pt in self._erase_points])
+            if len(poly) == 1:
+                p.drawPoint(poly[0])
+            else:
+                p.drawPolyline(poly)
 
         p.restore()
 
@@ -370,6 +415,11 @@ class PreviewCanvas(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if self._image is None:
             return
+        if self._erase_mode and event.button() == Qt.LeftButton:
+            self._erasing = True
+            self._erase_points = [self._to_image_point(event.position())]
+            self.update()
+            return
         if event.button() == Qt.LeftButton:
             target = self._image_rect()
             divider_x = target.left() + target.width() * self._compare
@@ -386,6 +436,13 @@ class PreviewCanvas(QWidget):
             self.setCursor(Qt.ClosedHandCursor)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._erasing and self._image is not None:
+            point = self._to_image_point(event.position())
+            if (not self._erase_points
+                    or (point - self._erase_points[-1]).manhattanLength() > 1.0):
+                self._erase_points.append(point)
+                self.update()
+            return
         if self._drag_compare and self._image is not None:
             target = self._image_rect()
             if target.width() > 0:
@@ -399,6 +456,9 @@ class PreviewCanvas(QWidget):
             self._last_mouse = event.position()
             self.update()
             return
+        if self._erase_mode:
+            self.setCursor(Qt.CrossCursor)
+            return
         if self._image is not None and self._mode == "compare":
             target = self._image_rect()
             divider_x = target.left() + target.width() * self._compare
@@ -407,10 +467,18 @@ class PreviewCanvas(QWidget):
                 return
         self.setCursor(Qt.ArrowCursor)
 
-    def mouseReleaseEvent(self, _event: QMouseEvent) -> None:
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if self._erasing:
+            self._erasing = False
+            points = list(self._erase_points)
+            self._erase_points.clear()
+            self.update()
+            if points:
+                self.eraseRequested.emit(points, self._erase_radius)
+            return
         self._drag_pan = False
         self._drag_compare = False
-        self.setCursor(Qt.ArrowCursor)
+        self.setCursor(Qt.CrossCursor if self._erase_mode else Qt.ArrowCursor)
 
     def mouseDoubleClickEvent(self, _event: QMouseEvent) -> None:
         self.fit_to_view()

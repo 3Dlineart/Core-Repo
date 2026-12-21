@@ -36,6 +36,7 @@ from ..path_optimizer import (
     contract_short_edges,
     eulerize,
     ordered_euler_trail,
+    trail_sequences,
     polyline_length,
     prune_components,
     prune_short_cycles,
@@ -50,6 +51,19 @@ from ..settings import LineParams
 MAX_WORK_EDGE = 1600
 MAX_PARTS = 140
 ProgressFn = Callable[[int, str], None]
+
+# Wire-sculpture tracing.  The wire needs separate, meaningful strokes instead
+# of one Euler walk per ink component, which mixes eyes and hair into the body
+# line.  Thresholds are fractions of the shorter image side.  ``None`` keeps
+# the original AI tracer exactly as it was.
+WIRE_TRACE: dict[str, dict[str, float]] = {
+    "minimal": dict(spur=0.040, loop=0.022, cycle=0.030, dup=0.030,
+                    component=0.022, parts=70),
+    "balanced": dict(spur=0.040, loop=0.012, cycle=0.020, dup=0.020,
+                     component=0.012, parts=110),
+    "detailed": dict(spur=0.018, loop=0.008, cycle=0.012, dup=0.012,
+                     component=0.006, parts=150),
+}
 
 
 class LineArtVectorError(RuntimeError):
@@ -119,11 +133,26 @@ def _clean_part(points: np.ndarray, params: LineParams) -> np.ndarray:
 
 def generate_lineart_path(image: np.ndarray, params: LineParams | None = None,
                           progress: ProgressFn | None = None,
-                          should_cancel=None) -> LinePath:
-    """Trace an illustration into one or more clean, ordered vector paths."""
+                          should_cancel=None,
+                          max_parts: int = MAX_PARTS,
+                          fast_trails: bool = False,
+                          wire_detail: str | None = None) -> LinePath:
+    """Trace an illustration into one or more clean, ordered vector paths.
+
+    ``max_parts`` bounds how many independent stroke groups reach the SVG/STL.
+    The photo-derived engine passes a higher bound because a photograph can
+    legitimately contain more separate contours than a generated drawing; the
+    default keeps the local AI behaviour unchanged.
+
+    ``wire_detail`` (minimal | balanced | detailed) switches to wire-sculpture
+    tracing: one clean stroke per skeleton branch, stronger removal of hair
+    strands and small texture, and a stroke cap for the requested mode.  The
+    illustration itself is not changed.
+    """
     progress = progress or _noop
     should_cancel = should_cancel or (lambda: False)
     params = params or LineParams()
+    max_parts = int(np.clip(int(max_parts), 8, 1200))
     started = time.perf_counter()
 
     progress(2, "Normalising the local illustration…")
@@ -162,15 +191,28 @@ def generate_lineart_path(image: np.ndarray, params: LineParams | None = None,
     original_components = len(list(nx.connected_components(graph)))
     contract_short_edges(graph, 1.8)
     min_dim = float(min(w, h))
-    prune_short_loops(graph, min_dim * 0.004)
-    prune_short_cycles(graph, min_dim * 0.012)
-    prune_spurs(graph, max(2.2, min_dim * 0.005))
+    wire = WIRE_TRACE.get(str(wire_detail or "").lower())
+    if wire is not None:
+        max_parts = max(8, min(int(wire["parts"]), max_parts))
+        prune_short_loops(graph, min_dim * wire["loop"])
+        prune_short_cycles(graph, min_dim * wire["cycle"],
+                           min_duplicate_length=max(12.0, min_dim * wire["dup"]))
+        prune_spurs(graph, max(2.5, min_dim * wire["spur"]))
+    else:
+        prune_short_loops(graph, min_dim * 0.004)
+        prune_short_cycles(graph, min_dim * 0.012)
+        prune_spurs(graph, max(2.2, min_dim * 0.005))
     if graph.number_of_edges() == 0:
         raise LineArtVectorError("Every stroke was removed while cleaning the line art.")
 
     progress(36, "Removing stray marks…")
-    prune_components(graph, MAX_PARTS, max(3.0, min_dim * 0.0035),
+    prune_components(graph, max_parts,
+                     max(3.0, min_dim * (wire["component"] if wire else 0.0035)),
                      relative_min_score=0.0018)
+    # Wire mode walks every branch as its own stroke: eyes, hair strands and
+    # creases stay separate, so the 3D stage can drop them by meaning instead
+    # of inheriting them inside the body line.
+    fast_trails = fast_trails or wire is not None
     if should_cancel():
         raise PathGenerationError("Cancelled")
 
@@ -181,37 +223,69 @@ def generate_lineart_path(image: np.ndarray, params: LineParams | None = None,
     parts: list[np.ndarray] = []
     retrace_total = 0.0
     failures = 0
-    for index, comp in enumerate(components):
-        if should_cancel():
-            raise PathGenerationError("Cancelled")
-        if len(parts) >= MAX_PARTS:
-            break
-        sub = graph.subgraph(comp).copy()
-        if sub.number_of_edges() == 0:
-            continue
-        length = sum(float(d["length"]) for _u, _v, d in sub.edges(data=True))
-        if length < max(4.0, min_dim * 0.0035):
-            continue
-        try:
-            eulerize(sub, density)
-            raw_points, info = ordered_euler_trail(sub)
-        except Exception:  # noqa: BLE001 - one bad island must not lose the rest
-            failures += 1
-            continue
+
+    def _accept(raw_points: np.ndarray) -> bool:
+        nonlocal failures
         if len(raw_points) < 4:
-            continue
-        retrace_total += float(info.get("retrace_length", 0.0))
+            return False
         part = _clean_part(raw_points, params)
         if len(part) < 3:
-            continue
+            return False
         continuous, _gap, _breaks = validate_path(part, step=1.2)
         if not continuous:
             failures += 1
-            continue
+            return False
         parts.append(part)
-        if index % 8 == 0:
-            progress(50 + int(20 * index / max(1, len(components))),
-                     f"Vectorising stroke group {len(parts)}…")
+        return True
+
+    if fast_trails:
+        # Every trail is a real stroke, so the cap must keep the longest ones
+        # across the whole drawing instead of the first components' trails.
+        pending: list[tuple[float, np.ndarray]] = []
+        for comp in components:
+            if should_cancel():
+                raise PathGenerationError("Cancelled")
+            sub = graph.subgraph(comp).copy()
+            if sub.number_of_edges() == 0:
+                continue
+            try:
+                strokes = trail_sequences(sub)
+            except Exception:  # noqa: BLE001 - one bad island must not lose the rest
+                failures += 1
+                continue
+            for raw_points in strokes:
+                if len(raw_points) < 4:
+                    continue
+                pending.append((polyline_length(raw_points), raw_points))
+        pending.sort(key=lambda item: item[0], reverse=True)
+        progress(52, f"Tracing {min(len(pending), max_parts)} strokes…")
+        for _length, raw_points in pending[:max_parts]:
+            if should_cancel():
+                raise PathGenerationError("Cancelled")
+            _accept(raw_points)
+    else:
+        for index, comp in enumerate(components):
+            if should_cancel():
+                raise PathGenerationError("Cancelled")
+            if len(parts) >= max_parts:
+                break
+            sub = graph.subgraph(comp).copy()
+            if sub.number_of_edges() == 0:
+                continue
+            length = sum(float(d["length"]) for _u, _v, d in sub.edges(data=True))
+            if length < max(4.0, min_dim * 0.0035):
+                continue
+            try:
+                eulerize(sub, density)
+                raw_points, info = ordered_euler_trail(sub)
+                retrace_total += float(info.get("retrace_length", 0.0))
+            except Exception:  # noqa: BLE001 - one bad island must not lose the rest
+                failures += 1
+                continue
+            _accept(raw_points)
+            if index % 8 == 0:
+                progress(50 + int(20 * index / max(1, len(components))),
+                         f"Vectorising stroke group {len(parts)}…")
 
     if not parts:
         raise LineArtVectorError(
@@ -231,10 +305,10 @@ def generate_lineart_path(image: np.ndarray, params: LineParams | None = None,
     warnings: list[str] = []
     if failures:
         warnings.append(f"{failures} tiny stroke group(s) were omitted as noise.")
-    if original_components > MAX_PARTS:
+    if original_components > max_parts:
         warnings.append(
             f"The illustration had {original_components} ink components; only the "
-            f"{MAX_PARTS} most significant were traced.")
+            f"{max_parts} most significant were traced.")
 
     stats = PathStats(
         point_count=total_points,
@@ -264,5 +338,17 @@ def generate_lineart_path(image: np.ndarray, params: LineParams | None = None,
         secondary_length_px=0.0,
         connector_stroke_px=0.0,
     )
+    # Human faces are located on the illustration itself.  The sculptural
+    # simplifier uses these boxes to empty a face without guessing which
+    # strokes are eyes; a muzzle or ear is never inside a human face box.
+    faces: list[tuple[float, float, float, float]] = []
+    try:
+        from ..scene_analysis import detect_faces  # noqa: PLC0415 - heavy import
+        for face in detect_faces(image):
+            faces.append((float(face.x), float(face.y),
+                          float(face.w), float(face.h)))
+    except Exception:  # noqa: BLE001 - face detection must never block a build
+        faces = []
     progress(100, f"{len(parts)} clean vector strokes ready")
-    return LinePath(points=combined, stats=stats, kinds=kinds, parts=parts)
+    return LinePath(points=combined, stats=stats, kinds=kinds, parts=parts,
+                    faces=faces)

@@ -50,6 +50,10 @@ class ModelResult:
     duration_s: float = 0.0
     warnings: list[str] = field(default_factory=list)
     anchor_x_mm: float = 0.0
+    # The definitive stroke set handed to the geometry builder.  The 2D
+    # preview draws these strokes, so it cannot show lines that the mesh does
+    # not contain (or hide connectors that the mesh does contain).
+    preview_parts: list[np.ndarray] = field(default_factory=list)
 
     @property
     def dims_text(self) -> str:
@@ -180,6 +184,31 @@ def build_model(line: LinePath, settings: ModelSettings,
     src = line.to_source()
     if len(src) < 2:
         raise GeometryError("No continuous path available.")
+
+    if settings.wire_mode and line.parts:
+        # The illustration's strokes become one planar line sculpture: lines
+        # with a physical width in the drawing plane, extruded to a slim plate
+        # and merged with a real foot.  The old round-wire builder stays in the
+        # repository for comparison and old projects, but it is no longer the
+        # product: a planar plate has no near-horizontal wires to support.
+        from .planar_generator import build_planar  # noqa: PLC0415 - heavy optional work
+        planar = build_planar(line, settings, progress)
+        return ModelResult(
+            mesh=planar.mesh,
+            width_mm=planar.width_mm,
+            height_mm=planar.height_mm,
+            depth_mm=planar.depth_mm,
+            thickness_mm=planar.line_mm,
+            mounting_width_mm=planar.base_width_mm,
+            mounting_depth_mm=planar.base_depth_mm,
+            triangle_count=planar.triangle_count,
+            validation=planar.validation,
+            line_widths_mm=planar.line_widths_mm,
+            duration_s=time.perf_counter() - started,
+            warnings=planar.warnings,
+            anchor_x_mm=planar.anchor_x_mm,
+            preview_parts=planar.preview_parts,
+        )
 
     W = float(settings.width_mm)
     main_w, secondary_w, connecting_w = settings.effective_thicknesses()

@@ -19,6 +19,9 @@ os.environ["APPDATA"] = _TEST_APPDATA
 # UI with temporary files and fakes only.
 os.environ.pop("LINEART_OPENAI_API_KEY", None)
 os.environ.pop("OPENAI_API_KEY", None)
+# SAM is a 358 MB optional checkpoint; unit tests use synthetic instance masks
+# instead of loading it (tests/test_instances.py covers the renderer).
+os.environ.setdefault("LINEFORGE_NO_INSTANCES", "1")
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -53,7 +56,13 @@ def generated(samples, tmp_path_factory):
         image = load_image(source)
         params = LineParams(preview_quality=GENERATION_QUALITY)
         path = generate_continuous_path(image, params)
-        model = build_model(path, ModelSettings())
+        # The classic single-route cutout keeps its historical plate values;
+        # the house defaults now describe the planar sculpture instead.
+        flat = ModelSettings(thickness_mm=0.9, secondary_thickness_mm=0.9,
+                             connecting_thickness_mm=0.8,
+                             mount_width_mm=40.0, mount_depth_mm=3.0,
+                             mount_insertion_mm=4.0)
+        model = build_model(path, flat)
         results[name] = {"image": image, "path": path, "model": model}
     return results
 

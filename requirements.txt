@@ -19,4 +19,6 @@ safetensors>=0.5
 bitsandbytes>=0.50
 huggingface_hub>=0.34
 hf_xet>=0.1
+segment-anything-py>=1.0
 pytest>=8.0
+scikit-image>=0.24

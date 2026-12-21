@@ -115,9 +115,11 @@ def test_geometry_uses_independent_widths_and_respects_minimum():
     image = load_image(REAL / "quarterzip.jpg")
     path = generate_continuous_path(
         image, LineParams(preview_quality=35, face_mode="detailed"))
+    flat = dict(mount_width_mm=40.0, mount_depth_mm=3.0,
+                mount_insertion_mm=4.0)
     settings = ModelSettings(thickness_mm=1.2, secondary_thickness_mm=0.8,
                              connecting_thickness_mm=0.45,
-                             min_thickness_mm=0.4)
+                             min_thickness_mm=0.4, **flat)
     model = build_model(path, settings)
     assert model.validation.ok, model.validation.issues
     assert model.validation.component_count == 1
@@ -129,10 +131,10 @@ def test_geometry_uses_independent_widths_and_respects_minimum():
 
     thin_link = build_model(path, ModelSettings(
         thickness_mm=1.2, secondary_thickness_mm=0.8,
-        connecting_thickness_mm=0.4, min_thickness_mm=0.4))
+        connecting_thickness_mm=0.4, min_thickness_mm=0.4, **flat))
     thick_link = build_model(path, ModelSettings(
         thickness_mm=1.2, secondary_thickness_mm=0.8,
-        connecting_thickness_mm=1.0, min_thickness_mm=0.4))
+        connecting_thickness_mm=1.0, min_thickness_mm=0.4, **flat))
     assert thin_link.validation.ok and thick_link.validation.ok
     # The hierarchy is real geometry, so increasing only the connector class
     # must add printable volume to the same continuous body.

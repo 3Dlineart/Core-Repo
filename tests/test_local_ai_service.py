@@ -26,7 +26,8 @@ class FakeEngine:
         self.loaded = False
 
     def generate(self, photo, references=(), progress=None, should_cancel=None,
-                 analysis=None, size_override=None, steps_override=None):
+                 analysis=None, size_override=None, steps_override=None,
+                 line_style="balanced"):
         self.calls += 1
         image = np.full((520, 420, 3), 255, np.uint8)
         cv2.circle(image, (210, 250), 120, (0, 0, 0), 8)
@@ -48,6 +49,7 @@ class FakeEngine:
             cleanup=CleanupStats(0.02, 1, 1, 150, False),
             references=tuple(ref.name for ref in references),
             duration_s=1.25,
+            line_style=line_style,
         )
 
 

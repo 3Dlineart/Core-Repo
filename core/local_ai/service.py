@@ -35,7 +35,7 @@ from .engine import (
 from .hardware import HardwareInfo, can_run_locally, detect_hardware
 from .manager import ModelManager, ModelStatus, model_status
 from .style import select_style_references
-from .subject import build_subject_mask, subject_kind
+from .subject import build_subject_mask, has_visible_animal, subject_kind
 
 LOGGER = logging.getLogger("LineForge.local_ai")
 
@@ -199,7 +199,8 @@ class LocalAIService:
     def generate(self, photo: np.ndarray,
                  progress: ProgressFn | None = None,
                  should_cancel: CancelFn | None = None,
-                 use_cache: bool = True) -> GeneratedIllustration:
+                 use_cache: bool = True,
+                 line_style: str = "balanced") -> GeneratedIllustration:
         progress = progress or (lambda _p, _m: None)
         should_cancel = should_cancel or (lambda: False)
         status = model_status(self.settings.model_id)
@@ -230,6 +231,8 @@ class LocalAIService:
             is_close_up(analysis),
             kind,
             includes_visible_body(analysis),
+            line_style,
+            has_visible_animal(subject),
         )
         if use_cache:
             hit = self.cache.load(key)
@@ -244,7 +247,7 @@ class LocalAIService:
         generated = self.engine.generate(
             photo, references=references, progress=progress,
             should_cancel=should_cancel, analysis=analysis,
-            **options,
+            line_style=line_style, **options,
         )
         meta = generated.meta()
         self.cache.save(key, generated.png_bytes, meta)
@@ -288,11 +291,13 @@ class LocalAIService:
         close_up = bool(meta.get("close_up", True))
         kind = str(meta.get("subject_kind", "auto"))
         include_body = bool(meta.get("include_body", False))
+        line_style = str(meta.get("line_style", "balanced"))
+        has_animal = bool(meta.get("has_animal", False))
         return GeneratedIllustration(
             image=hit.image,
             png_bytes=hit.png_bytes,
             prompt=build_prompt(len(references), people, portrait_tile, close_up,
-                                kind, include_body),
+                                kind, include_body, line_style, has_animal),
             model_id=model_id,
             model_name=model_spec(model_id).name,
             seed=int(meta.get("seed", -1)),
@@ -313,6 +318,8 @@ class LocalAIService:
             references=references,
             duration_s=float(meta.get("duration_s", 0.0)),
             from_cache=True,
+            line_style=line_style,
+            has_animal=has_animal,
             ink_quality=dict(meta.get("ink_quality") or {}),
             subject_quality=dict(meta.get("subject_quality") or {}),
         )

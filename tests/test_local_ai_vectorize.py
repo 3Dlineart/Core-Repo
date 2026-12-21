@@ -43,7 +43,7 @@ def test_multipart_svg_is_black_round_and_valid(tmp_path):
     info = inspect_svg(target)
     assert result.path_count == len(path.parts)
     assert info["path_count"] == len(path.parts)
-    assert info["stroke_mm"] == 0.9
+    assert info["stroke_mm"] == 1.8
     assert info["width_mm"] == 100.0
 
 
